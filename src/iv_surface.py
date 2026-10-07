@@ -29,9 +29,10 @@ REPORTS = r"E:\sentinel\reports"
 INSTS = ["nifty", "banknifty"]
 MIN_POINTS = 5
 MIN_MID = 0.10             # Rs; below two ticks the price is mostly rounding
-HS_FLOOR = 0.0025          # 0.25 vol pts: floor on the half-spread used as residual scale
+HS_FLOOR = 0.0002          # 0.02 vol pts: floor on the half-spread used as residual scale (NIFTY ATM spreads are ~0.03 vol pts)
 MAX_RMSE = 2.0             # vol pts: worse than this counts as a failed fit
 FALLBACK_MAX_AGE = pd.Timedelta(minutes=15)
+CAL_TOL = 0.05             # vol pts: calendar shortfall smaller than this is inside quote noise
 G_TOL = -1e-6
 FIT_EVERY_MIN = 5          # fit the surface every 5 minutes (params are smooth; downstream interpolates)
 PNAMES = ["a", "b", "rho", "m", "s"]
@@ -166,7 +167,7 @@ def fit_day(df):
         k, iv, hsv = g["k"].values, g["iv_mid"].values, g["hs"].values
         ivb, iva = g["iv_bid"].values, g["iv_ask"].values
         T, F = float(g["T"].iloc[0]), float(g["F"].iloc[0])
-        row = {"ts": ts, "expiry_dt": exp, "T": T, "F": F, "n_points": len(g)}
+        row = {"ts": ts, "expiry_dt": exp, "T": T, "F": F, "n_points": len(g), "k_min": k.min(), "k_max": k.max()}
         prev = last_good.get(exp)
         prev_ok = prev is not None and ts - prev[0] <= FALLBACK_MAX_AGE
         p, status = None, "no_fit"
@@ -193,17 +194,31 @@ def fit_day(df):
         row["status"] = status
         rows.append(row)
     out = pd.DataFrame(rows)
-    # calendar check: total variance must not decrease with T at the same k
+    # expiry rank per snapshot: 1 = front, 2 = next
+    out["expiry_rank"] = out.groupby("ts")["T"].rank(method="dense").astype(int) if len(out) else []
+    # calendar check: total variance must not decrease with T at the same k.
+    # Checked only on the k-range quoted by BOTH expiries (SVI wings outside the data are extrapolation),
+    # with a tolerance of CAL_TOL vol points measured on the longer expiry.
     out["calendar_ok"] = np.nan
+    out["calendar_worst_volpts"] = np.nan
     fitted = out[out["status"] != "no_fit"]
-    kg = np.linspace(-0.1, 0.1, 41)
     for ts, g in fitted.groupby("ts"):
         if g["expiry_dt"].nunique() < 2:
             continue
         g = g.sort_values("T")
-        ws = [svi_w(r[PNAMES].values.astype(float), kg) for _, r in g.iterrows()]
-        ok = all((ws[i + 1] >= ws[i] - 1e-8).all() for i in range(len(ws) - 1))
-        out.loc[g.index, "calendar_ok"] = float(ok)
+        worst = 0.0
+        for (_, r1), (_, r2) in zip(g.iloc[:-1].iterrows(), g.iloc[1:].iterrows()):
+            lo, hi = max(r1["k_min"], r2["k_min"]), min(r1["k_max"], r2["k_max"])
+            if hi <= lo:
+                continue
+            kg = np.linspace(lo, hi, 41)
+            w1 = svi_w(r1[PNAMES].values.astype(float), kg)
+            w2 = svi_w(r2[PNAMES].values.astype(float), kg)
+            # shortfall of w2 below w1, expressed in vol points of the longer expiry
+            short = np.sqrt(np.maximum(w1, 0) / r2["T"]) - np.sqrt(np.maximum(w2, 0) / r2["T"])
+            worst = max(worst, float(short.max()) * 100)
+        out.loc[g.index, "calendar_worst_volpts"] = worst
+        out.loc[g.index, "calendar_ok"] = float(worst <= CAL_TOL)
     return out, pts
 
 
@@ -263,7 +278,7 @@ def main(force=False):
                 res.to_parquet(out_path, index=False)
             st = res["status"].value_counts(normalize=True) * 100
             f = res[res["status"] != "no_fit"]
-            cal = res["calendar_ok"].dropna()
+            cal = res.drop_duplicates("ts")["calendar_ok"].dropna()
             s = {"inst": inst, "date": ds, "fits": len(res),
                  "svi_%": round(st.get("svi", 0), 1), "penalized_%": round(st.get("svi_penalized", 0), 1),
                  "fallback_%": round(st.get("fallback_prev", 0), 1), "no_fit_%": round(st.get("no_fit", 0), 1),
@@ -272,13 +287,16 @@ def main(force=False):
                  "within_spread_%": round(f["within_spread_pct"].mean(), 1) if len(f) else np.nan,
                  "butterfly_violations": int((f["min_g"] < G_TOL).sum()) if len(f) else 0,
                  "calendar_checked": len(cal), "calendar_violations": int((cal == 0).sum()),
-                 "atm_iv_%": round(f["atm_iv"].median() * 100, 2) if len(f) else np.nan,
-                 "atm_skew": round(f["atm_skew"].median(), 3) if len(f) else np.nan}
+                 "calendar_worst_volpts": round(res["calendar_worst_volpts"].max(), 3) if len(cal) else np.nan,
+                 "atm_iv_front_%": round(f.loc[f["expiry_rank"] == 1, "atm_iv"].median() * 100, 2) if len(f) else np.nan,
+                 "atm_iv_next_%": round(f.loc[f["expiry_rank"] == 2, "atm_iv"].median() * 100, 2) if (f["expiry_rank"] == 2).any() else np.nan,
+                 "atm_skew_front": round(f.loc[f["expiry_rank"] == 1, "atm_skew"].median(), 3) if len(f) else np.nan}
             summary.append(s)
             print(f"{ds}  fits {s['fits']:4d}  svi {s['svi_%']:5.1f}%  penalized {s['penalized_%']:4.1f}%  "
                   f"fallback {s['fallback_%']:4.1f}%  no_fit {s['no_fit_%']:4.1f}%  pts {s['median_points']:2d}  "
                   f"RMSE {s['median_rmse_volpts']:.3f} vp  in-spread {s['within_spread_%']:5.1f}%  "
-                  f"butterfly viol {s['butterfly_violations']}  ATM IV {s['atm_iv_%']:5.2f}%  skew {s['atm_skew']:+.3f}")
+                  f"butterfly viol {s['butterfly_violations']}  calendar viol {s['calendar_violations']}/{s['calendar_checked']}  "
+                  f"ATM IV front {s['atm_iv_front_%']:5.2f}% next {s['atm_iv_next_%']:5.2f}%  skew {s['atm_skew_front']:+.3f}")
             # smile examples: first and last day, ~10:30 and ~15:00
             if d in (days[0], days[-1]):
                 if pts is None:
