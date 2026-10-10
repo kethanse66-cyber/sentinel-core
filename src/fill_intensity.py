@@ -214,7 +214,7 @@ def main():
             p["date"] = ds
             allp.append(p)
             nt = p[["n_buy", "n_sell", "n_amb"]].sum()
-            print(f"{inst:9s} {ds}  option-seconds {len(p):8,}  trades buy {int(nt.n_buy):6,} sell {int(nt.n_sell):6,} "
+            print(f"{inst:9s} {ds}  option-seconds {len(p):8,}  trade-updates buy {int(nt.n_buy):6,} sell {int(nt.n_sell):6,} "
                   f"at-mid (skipped) {int(nt.n_amb):6,}")
         if not allp:
             continue
@@ -229,12 +229,13 @@ def main():
             dm = g.sort_values(["instrument_token", "date", "ts"]).groupby(["instrument_token", "date"])["mid"].diff()
             sigma = float(dm.std())
             row = {"inst": inst, "bucket": bucket, "expiry_day": bool(exp_day), "days": g["date"].nunique(),
-                   "option_seconds": n // 1, "trades": int(g["n_buy"].sum() + g["n_sell"].sum()),
+                   "option_seconds": len(g), "trade_updates": int(g["n_buy"].sum() + g["n_sell"].sum()),
                    "A_per_s": A, "kappa_per_rs": kappa, "R2": r2, "fit_points": int(use.sum()),
                    "one_over_kappa_rs": 1 / kappa if kappa and kappa > 0 else np.nan,
                    "mkt_half_spread_rs": half_med, "median_mid_rs": float(g["mid"].median()),
                    "A_stale_per_s": A_st, "kappa_stale_per_rs": k_st,
-                   "sigma_rs_per_sqrt_s": sigma}
+                   "sigma_rs_per_sqrt_s": sigma,
+                   "inv_kappa_over_sigma": (1 / kappa) / sigma if kappa and kappa > 0 and sigma > 0 else np.nan}
             for gm in gammas:
                 tag = "cfg" if g_cfg and gm == g_cfg else f"{gm:g}"
                 row[f"glft_half_spread_g{tag}"] = glft_half_spread(A, kappa, sigma, gm)
@@ -252,15 +253,19 @@ def main():
     gcol = "glft_half_spread_gcfg" if "glft_half_spread_gcfg" in res.columns else "glft_half_spread_g0.001"
     print("\nFILL INTENSITY (live quote, re-centred every second)  lambda(delta) = A * exp(-kappa * delta)   [delta in Rs from mid]")
     print(f"{'inst':9s} {'day':7s} {'bucket':5s} {'A /s':>7s} {'kappa /Rs':>9s} {'R2':>5s} {'1/kappa Rs':>10s} "
-          f"{'mkt half-spr':>12s} {'GLFT half-spr':>13s} {'mid Rs':>7s} {'sigma Rs/rt-s':>13s}")
+          f"{'mkt half-spr':>12s} {'GLFT half-spr':>13s} {'mid Rs':>7s} {'sigma Rs/rt-s':>13s} {'(1/k)/sigma':>11s}")
     for _, r in res.iterrows():
         print(f"{r.inst:9s} {'expiry' if r.expiry_day else 'normal':7s} {r.bucket:5s} {r.A_per_s:7.3f} {r.kappa_per_rs:9.2f} "
               f"{r.R2:5.2f} {r.one_over_kappa_rs:10.3f} {r.mkt_half_spread_rs:12.3f} {r[gcol]:13.3f} "
-              f"{r.median_mid_rs:7.1f} {r.sigma_rs_per_sqrt_s:13.3f}")
+              f"{r.median_mid_rs:7.1f} {r.sigma_rs_per_sqrt_s:13.3f} {r.inv_kappa_over_sigma:11.2f}")
     print("\nSTALE quote (left H seconds): kappa per bucket - far fills are mostly price running through the quote")
     for _, r in res.iterrows():
         print(f"  {r.inst:9s} {'expiry' if r.expiry_day else 'normal':7s} {r.bucket:5s} kappa_stale {r.kappa_stale_per_rs:6.2f}  "
               f"1/kappa_stale {1 / r.kappa_stale_per_rs if r.kappa_stale_per_rs > 0 else float('nan'):6.3f} Rs")
+    print("\nDATA LIMIT: (1/k)/sigma near 1 means 1/kappa is about the 1-second price move, i.e. with ~1 book snapshot")
+    print("per second the fit cannot separate customers paying through the touch from the price moving between")
+    print("snapshots. Treat kappa and the GLFT half-spread as upper bounds, not trading parameters. Fills in the")
+    print("replay come from the queue model (Oct 10), not from this curve.")
     print(f"\nGLFT half-spread column uses gamma = {g_cfg if g_cfg else 0.001}; all gammas are in fill_intensity.csv")
     print("Saved", os.path.join(REPORTS, "fill_intensity.csv"))
 
