@@ -6,10 +6,13 @@ Method (per option, per second, 09:20-15:25):
   1. Trades are detected from the cumulative `volume_traded` going up; the trade price is `last_price`.
      A trade above the previous mid is buyer-initiated (it would lift a resting SELL quote), below is
      seller-initiated (it would hit a resting BUY quote). Trades exactly at the mid are ambiguous and skipped.
-  2. At every second t, with mid m_t, look H seconds ahead. Up-excursion = highest buy-trade price - m_t,
-     down-excursion = m_t - lowest sell-trade price. A sell quote at m_t + delta would have traded iff
-     up-excursion >= delta (same for bids).
-  3. P(fill within H | delta) = share of seconds with excursion >= delta.  Rate lambda = -ln(1 - P) / H.
+  2. LIVE quote (the main result): SENTINEL re-centres its quotes every second, so each trade is measured
+     against the mid just before it: reach = trade price - prior mid (buys), prior mid - trade price (sells).
+     A sell quote at mid + delta is filled in a second iff some buy in that second has reach >= delta.
+  3. P(fill in 1 s | delta) = share of option-seconds with reach >= delta.  Rate lambda = -ln(1 - P).
+     Fit only for delta >= the median market half-spread (below it every trade at the touch fills you).
+  3b. STALE quote (secondary, kept for the adverse-selection work): quote left at m_t + delta for H seconds.
+     Far fills here mostly come from the price running through the quote, not from customers paying more.
   4. Fit ln lambda = ln A - kappa * delta by weighted least squares, per moneyness bucket
      (ATM / near / wing, by strike distance from the forward) and per day type (expiry day vs normal).
   5. GLFT optimal half-spread at zero inventory:
@@ -94,6 +97,8 @@ def day_probes(day_dir, tm_day, fwd):
             "half": ((g["ask_price_1"] - g["bid_price_1"]) / 2).where(ok).groupby(sec).last(),
             "buy_px": g["last_price"].where(buy).groupby(sec).max(),
             "sell_px": g["last_price"].where(sell).groupby(sec).min(),
+            "reach_b": (g["last_price"] - prev_mid).where(buy).groupby(sec).max(),
+            "reach_s": (prev_mid - g["last_price"]).where(sell).groupby(sec).max(),
             "n_buy": buy.groupby(sec).sum(), "n_sell": sell.groupby(sec).sum(),
             "n_amb": (trade & ~buy & ~sell).groupby(sec).sum(),
         })
@@ -116,7 +121,7 @@ def day_probes(day_dir, tm_day, fwd):
                 up = np.nanmax(win_b, axis=1) - per["mid"].values
                 dn = per["mid"].values - np.nanmin(win_s, axis=1)
         p = pd.DataFrame({"ts": per.index, "mid": per["mid"].values, "half": per["half"].values,
-                          "up": up, "dn": dn,
+                          "up": up, "dn": dn, "reach_b": per["reach_b"].values, "reach_s": per["reach_s"].values,
                           "n_buy": per["n_buy"].fillna(0).values, "n_sell": per["n_sell"].fillna(0).values,
                           "n_amb": per["n_amb"].fillna(0).values})
         p = p[p["mid"].notna()]
@@ -139,11 +144,11 @@ def day_probes(day_dir, tm_day, fwd):
     probes["bucket"] = np.where(rank == 0, "ATM", np.where(rank <= 2, "near", "wing"))
     probes["expiry_day"] = probes["ts"].dt.normalize() == probes["expiry"]
     return probes[["ts", "instrument_token", "strike", "opt_type", "bucket", "expiry_day", "mid", "half",
-                   "up", "dn", "n_buy", "n_sell", "n_amb"]]
+                   "up", "dn", "reach_b", "reach_s", "n_buy", "n_sell", "n_amb"]]
 
 
-def intensity_curve(up, dn):
-    """lambda(delta) pooled over ask side (up) and bid side (dn)."""
+def intensity_curve(up, dn, h):
+    """lambda(delta) pooled over ask side (up) and bid side (dn), for a quote resting h seconds."""
     exc = np.concatenate([up, dn])
     n = len(exc)
     exc = np.where(np.isnan(exc), -np.inf, exc)
@@ -151,12 +156,12 @@ def intensity_curve(up, dn):
     fills = n - np.searchsorted(exc, DELTAS - 1e-9, side="left")
     p = fills / n
     with np.errstate(divide="ignore"):
-        lam = -np.log1p(-np.minimum(p, 0.999999)) / H
+        lam = -np.log1p(-np.minimum(p, 0.999999)) / h
     return p, lam, fills, n
 
 
-def fit_curve(p, lam, fills):
-    use = (fills >= MIN_FILLS) & (p <= P_MAX) & (lam > 0)
+def fit_curve(p, lam, fills, d_min=0.0):
+    use = (fills >= MIN_FILLS) & (p <= P_MAX) & (lam > 0) & (DELTAS >= d_min - 1e-9)
     if use.sum() < 4:
         return np.nan, np.nan, np.nan, use
     x, y, w = DELTAS[use], np.log(lam[use]), np.sqrt(fills[use])
@@ -215,8 +220,11 @@ def main():
             continue
         P = pd.concat(allp, ignore_index=True)
         for (bucket, exp_day), g in P.groupby(["bucket", "expiry_day"]):
-            p_, lam, fills, n = intensity_curve(g["up"].values, g["dn"].values)
-            A, kappa, r2, use = fit_curve(p_, lam, fills)
+            half_med = float(g["half"].median())
+            p_, lam, fills, n = intensity_curve(g["reach_b"].values, g["reach_s"].values, 1)
+            A, kappa, r2, use = fit_curve(p_, lam, fills, d_min=half_med)
+            ps, lams, fs, _ = intensity_curve(g["up"].values, g["dn"].values, H)
+            A_st, k_st, r2_st, _ = fit_curve(ps, lams, fs)
             # option-price volatility: std of 1-second mid changes, per token-day, pooled
             dm = g.sort_values(["instrument_token", "date", "ts"]).groupby(["instrument_token", "date"])["mid"].diff()
             sigma = float(dm.std())
@@ -224,7 +232,8 @@ def main():
                    "option_seconds": n // 1, "trades": int(g["n_buy"].sum() + g["n_sell"].sum()),
                    "A_per_s": A, "kappa_per_rs": kappa, "R2": r2, "fit_points": int(use.sum()),
                    "one_over_kappa_rs": 1 / kappa if kappa and kappa > 0 else np.nan,
-                   "mkt_half_spread_rs": float(g["half"].median()), "median_mid_rs": float(g["mid"].median()),
+                   "mkt_half_spread_rs": half_med, "median_mid_rs": float(g["mid"].median()),
+                   "A_stale_per_s": A_st, "kappa_stale_per_rs": k_st,
                    "sigma_rs_per_sqrt_s": sigma}
             for gm in gammas:
                 tag = "cfg" if g_cfg and gm == g_cfg else f"{gm:g}"
@@ -241,13 +250,17 @@ def main():
     res.to_csv(os.path.join(REPORTS, "fill_intensity.csv"), index=False)
 
     gcol = "glft_half_spread_gcfg" if "glft_half_spread_gcfg" in res.columns else "glft_half_spread_g0.001"
-    print("\nFILL INTENSITY  lambda(delta) = A * exp(-kappa * delta)   [delta in Rs from mid]")
+    print("\nFILL INTENSITY (live quote, re-centred every second)  lambda(delta) = A * exp(-kappa * delta)   [delta in Rs from mid]")
     print(f"{'inst':9s} {'day':7s} {'bucket':5s} {'A /s':>7s} {'kappa /Rs':>9s} {'R2':>5s} {'1/kappa Rs':>10s} "
           f"{'mkt half-spr':>12s} {'GLFT half-spr':>13s} {'mid Rs':>7s} {'sigma Rs/rt-s':>13s}")
     for _, r in res.iterrows():
         print(f"{r.inst:9s} {'expiry' if r.expiry_day else 'normal':7s} {r.bucket:5s} {r.A_per_s:7.3f} {r.kappa_per_rs:9.2f} "
               f"{r.R2:5.2f} {r.one_over_kappa_rs:10.3f} {r.mkt_half_spread_rs:12.3f} {r[gcol]:13.3f} "
               f"{r.median_mid_rs:7.1f} {r.sigma_rs_per_sqrt_s:13.3f}")
+    print("\nSTALE quote (left H seconds): kappa per bucket - far fills are mostly price running through the quote")
+    for _, r in res.iterrows():
+        print(f"  {r.inst:9s} {'expiry' if r.expiry_day else 'normal':7s} {r.bucket:5s} kappa_stale {r.kappa_stale_per_rs:6.2f}  "
+              f"1/kappa_stale {1 / r.kappa_stale_per_rs if r.kappa_stale_per_rs > 0 else float('nan'):6.3f} Rs")
     print(f"\nGLFT half-spread column uses gamma = {g_cfg if g_cfg else 0.001}; all gammas are in fill_intensity.csv")
     print("Saved", os.path.join(REPORTS, "fill_intensity.csv"))
 
@@ -277,7 +290,7 @@ def main():
             ax.grid(alpha=0.25, which="both")
             ax.legend(fontsize=7)
         axes[0].set_ylabel("fill rate lambda (fills per second)")
-        fig.suptitle("Fill intensity: how often a quote delta away from mid gets filled (first-in-queue assumption)",
+        fig.suptitle("Fill intensity of a live quote (re-centred every second, first-in-queue assumption)",
                      fontsize=10.5)
         fig.tight_layout()
         path = os.path.join(REPORTS, f"fill_intensity_{inst}.png")
