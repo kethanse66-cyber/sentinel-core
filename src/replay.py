@@ -10,10 +10,14 @@ Timing (no look-ahead):
                       v1 = OPTIMISTIC: we are first in the queue at our price (queue model is Oct 10).
 Fills are at OUR quote price (we are passive). One lot per side per second at most.
 
-Strategies (k = half-spread in ticks around the centre):
-  A  fixed spread : centre = mid
-  B  GLFT         : centre = mid - q * lot * gamma * sigma^2 * tau_h   (inventory skew; sigma = causal EWMA
-                    of 1-second mid changes in Rs, gamma and tau_h from config/greeks_glft.json)
+Strategies:
+  A<k>   mid-based, fixed : bid/ask = mid -/+ k ticks (can sit INSIDE the market spread - kept as the
+                            v1.0 reference: a slow quoter inside the spread is picked off)
+  T<k>   touch, fixed     : bid = best bid - k ticks, ask = best ask + k ticks (k = 0 joins the best price;
+                            never improves on the market)
+  BT<k>  touch + GLFT     : as T<k>, both quotes shifted by the inventory skew
+                            skew = q * lot * gamma * sigma^2 * tau_h (sigma = causal EWMA of 1-second mid
+                            changes in Rs; gamma, tau_h from config/greeks_glft.json); never better than the touch
 Both: never cross the market, max |inventory| = QMAX lots, after 15:10 only quote the side that reduces
 inventory, open lots marked to the last mid at 15:25.
 
@@ -46,7 +50,8 @@ MAX_QUOTE_AGE_S = 10                          # do not quote off a book older th
 FLATTEN_FROM = "15:10:00"                     # after this only reduce inventory
 EWMA_HALFLIFE_S = 300
 MARKOUTS = (1, 5, 30, 60)
-STRATEGIES = [("A", 1), ("A", 2), ("A", 3), ("B", 1), ("B", 2), ("B", 3)]
+STRATEGIES = [("A", 1), ("T", 0), ("T", 1), ("T", 2), ("BT", 0), ("BT", 1), ("BT", 2)]
+MODE = {"A": 0, "T": 1, "BT": 2}
 COLS = ["instrument_token", "recv", "last_price", "volume_traded", "bid_price_1", "ask_price_1"]
 
 
@@ -85,7 +90,7 @@ def load_params():
 
 
 @njit(cache=True)
-def run_book(mid, bb, ba, age, tmin, tmax, flat_from, strat_b, k, gamma, tau_h, lot, qmax, tick, alpha, max_age):
+def run_book(mid, bb, ba, age, tmin, tmax, flat_from, mode, k, gamma, tau_h, lot, qmax, tick, alpha, max_age):
     """One option, one day. Returns fill arrays and final inventory/cash (per unit, Rs)."""
     n = mid.shape[0]
     f_t = np.empty(n * 2, np.int64)
@@ -111,11 +116,19 @@ def run_book(mid, bb, ba, age, tmin, tmax, flat_from, strat_b, k, gamma, tau_h, 
             last_mid = m
         if np.isnan(m) or np.isnan(bb[t]) or np.isnan(ba[t]) or age[t] > max_age:
             continue
-        centre = m
-        if strat_b:
-            centre = m - q * lot * gamma * var * tau_h
-        bid = np.floor((centre - k * tick) / tick + 1e-9) * tick
-        ask = np.ceil((centre + k * tick) / tick - 1e-9) * tick
+        if mode == 0:
+            bid = np.floor((m - k * tick) / tick + 1e-9) * tick
+            ask = np.ceil((m + k * tick) / tick - 1e-9) * tick
+        else:
+            skew = 0.0
+            if mode == 2:
+                skew = q * lot * gamma * var * tau_h
+            bid = np.floor((bb[t] - k * tick - skew) / tick + 1e-9) * tick
+            ask = np.ceil((ba[t] + k * tick - skew) / tick - 1e-9) * tick
+            if bid > bb[t]:
+                bid = bb[t]
+            if ask < ba[t]:
+                ask = ba[t]
         # never cross the market
         if bid > ba[t] - tick:
             bid = ba[t] - tick
@@ -211,7 +224,7 @@ def main():
                 mark = mid[valid_last[-1]]
                 for strat, k in STRATEGIES:
                     ft, fs, fp, fq, q, cash = run_book(mid, bb, ba, p["age"].values, tmin, tmax, flat_from,
-                                                       strat == "B", k, gamma, tau_h, LOT[inst], QMAX, TICK,
+                                                       MODE[strat], k, gamma, tau_h, LOT[inst], QMAX, TICK,
                                                        alpha, MAX_QUOTE_AGE_S)
                     pnl_unit = cash + q * mark
                     books.append({"inst": inst, "date": ds, "token": tok, "strategy": f"{strat}{k}",
@@ -267,7 +280,7 @@ def main():
     S = pd.DataFrame(rows)
     os.makedirs(REPORTS, exist_ok=True)
     S.to_csv(os.path.join(REPORTS, "replay_v1_summary.csv"), index=False)
-    print("\nREPLAY v1 - per instrument and strategy (Rs, all options summed, before costs, optimistic fills)")
+    print("\nREPLAY v1.1 - per instrument and strategy (Rs, all options summed, before costs, optimistic fills)")
     print(f"{'inst':9s} {'strat':5s} {'fills/day':>9s} {'P&L/day':>10s} {'day sd':>9s} {'win days':>8s} "
           f"{'P&L/fill':>8s} {'spread':>7s} {'adv+1s':>7s} {'adv+5s':>7s} {'adv+30s':>8s} {'adv+60s':>8s} {'tot60s':>7s} {'bad%60s':>7s} {'maxInv':>6s}")
     for _, r in S.iterrows():
