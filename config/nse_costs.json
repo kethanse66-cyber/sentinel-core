@@ -1,0 +1,13 @@
+{
+  "source": "https://zerodha.com/charges/ (NSE F&O options), checked 2026-10-11; STT per Budget 2026, effective 2026-04-01",
+  "stt_sell": 0.0015,
+  "exchange_txn": 0.0003553,
+  "stamp_buy": 3e-05,
+  "sebi_per_crore": 10.0,
+  "ipft_per_crore": 0.01,
+  "gst": 0.18,
+  "brokerage_per_order": {
+    "member": 0.0,
+    "retail": 20.0
+  }
+}
