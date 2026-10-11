@@ -9,7 +9,9 @@ Charges for NSE index options, as published on Zerodha's charges page (checked 2
   GST            18% on (brokerage + exchange txn + SEBI)
   Brokerage      two schemes: 'member' = 0 (exchange member / prop desk), 'retail' = Rs 20 per executed order
 
-Input : queue-model fills (proportional cancellation scenario), C:\\quant-data\\sentinel\\replay\\queue\\fills_*.parquet
+Input : queue-model fills (proportional cancellation scenario only - queue_model.py saves no other scenario),
+        C:\\quant-data\\sentinel\\replay\\queue\\fills_<inst>_<date>.parquet, plus reports\\queue_summary.csv for day counts.
+        Every average uses the SAME fills: those with a valid 60 s markout.
 Output: E:\\sentinel\\reports\\costs_summary.csv, markout_curves_<inst>.png (hero figure 1 v0)
 
 Per fill (Rs per lot, + = good for us):
@@ -77,15 +79,20 @@ def main():
     if not files:
         print("no queue-model fills found - run queue_model.py first")
         return
+    # trading days per instrument = every replayed day (also days with zero fills), from the queue summary
+    qs = pd.read_csv(os.path.join(REPORTS, "queue_summary.csv"))
+    ndays = qs.groupby("inst")["days"].max().to_dict()
     acc = {}
-    days = {}
     for fp in files:
         d = pd.read_parquet(fp)
+        if "scenario" in d.columns:                  # queue_model saves proportional only; guard anyway
+            d = d[d["scenario"] == "proportional"]
         if d.empty:
             continue
         inst = d["inst"].iloc[0]
-        days.setdefault(inst, set()).add(d["date"].iloc[0])
         lot = LOT[inst]
+        # one sample for everything: fills whose 60 s markout exists (drops fills in the last minute of the day)
+        d = d[d["mo_60s"].notna()]
         for strat, g in d.groupby("strategy"):
             a = acc.setdefault((inst, strat), {"n": 0, "spread": 0.0, "stt": 0.0, "exchange": 0.0, "stamp": 0.0,
                                                "gst_member": 0.0, "brok_retail": 0.0, "gst_retail": 0.0,
@@ -110,7 +117,7 @@ def main():
                 a[f"n{h}"] += int(v.notna().sum())
     rows = []
     for (inst, strat), a in acc.items():
-        n, nd = a["n"], len(days[inst])
+        n, nd = a["n"], ndays[inst]
         r = {"inst": inst, "strategy": strat, "days": nd, "fills_per_day": n / nd,
              "avg_premium_per_lot_rs": a["premium"] / n, "spread_rs": a["spread"] / n}
         for h in HORIZONS:
