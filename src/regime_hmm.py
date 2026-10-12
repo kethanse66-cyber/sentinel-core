@@ -8,7 +8,8 @@ construction. Same method as the OFI paper (rank-transformed inputs, states labe
 Features on 1-minute bars - chosen because they exist in BOTH the Dhan history and the EC2 logs:
     absret  |index log return over the last minute|                  basis points
     rv_5m   std of the last 5 one-minute index log returns            basis points
-    atm_iv  ATM implied volatility (mean of ATM call and put)         volatility points
+(v2 also used ATM implied vol; it made the HMM an expiry-day detector, because front-expiry ATM IV jumps
+ mechanically as expiry nears. v2.1 uses index movement only; ATM IV is kept as a printed diagnostic.)
 Each input is mapped through the TRAINING sample's empirical distribution, then to normal scores.
 
 On the logged days, p_stressed at minute m uses the FORWARD filter (bars up to m only, never the smoothed
@@ -28,7 +29,8 @@ from replay import BASE, INST, EXCLUDE, REPORTS, to_ist
 from toxicity_features import OUT, SPOT_TOKEN, grid_for
 
 DHAN = os.path.join(BASE, "dhan")
-FEATS = ["absret", "rv_5m", "atm_iv"]
+FEATS = ["absret", "rv_5m"]          # atm_iv dropped in v2.1: near expiry it rises mechanically (T -> 0), so the HMM
+                                     # learned "expiry day", not stress. atm_iv is still computed and printed as a diagnostic.
 TRAIN_END = "2026-09-16"          # first logged day: training uses Dhan days strictly before it
 warnings.filterwarnings("ignore")
 
