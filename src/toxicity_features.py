@@ -18,7 +18,8 @@ the fills that happened in the NEXT second.
        delta from Black-76 on the latest 1-minute IV snapshot (build_iv.py output), converted from forward to
        spot sensitivity (x F/S). A snapshot stamped m uses quotes at or before m (build_iv merge is backward).
   2. Order-flow imbalance on the option itself (Cont-Kukanov-Stoikov, best level, event by event)
-       ofi_ks       = OFI summed over the last k seconds (k = 1, 5), in contracts
+       ofi_ks       = OFI summed over the last k seconds (k = 1, 5), in option UNITS (Kite's displayed
+                      quantity; divide by the lot size for lots). All quote updates inside a second are summed.
        ofi_5s_z     = ofi_5s / its rolling std over the last 5 minutes (scale-free, like ofi_norm in the paper)
   3. IV shock
        iv_chg_5m    = change in this option's mid IV vs the snapshot 5 minutes earlier (by time), in vol points
@@ -26,6 +27,10 @@ the fills that happened in the NEXT second.
        oi_chg_5m    = % change in open interest over the last 5 minutes
   5. Volatility regime (simple stand-in until the HMM stressed probability is added)
        rv_ratio     = index realised vol over the last 60 s / the day's median of that so far (expanding, causal)
+       spot_age     = seconds since the last index tick; above MAX_SPOT_AGE_S (5 s) every index-based feature
+                      (spot_ret, lag, stale_lag, rv_ratio) is NaN, so a frozen index cannot fake a signal.
+  Units: spot_ret in basis points; lag/stale_lag in Rs per option unit (x lot size for Rs per lot);
+         ofi in option units; iv_chg in volatility points; oi_chg in %; ages in seconds.
 
 Output: C:\\quant-data\\sentinel\\toxicity\\<inst>\\date=<day>\\features.parquet   (one row per option per second)
         column t = second index on the replay grid, identical to replay.py / queue_model.py fill times.
@@ -43,6 +48,7 @@ K_SPOT = (1, 2, 5)
 K_OFI = (1, 5)
 Z_WIN = 300                    # seconds, rolling std window for ofi_5s_z
 RV_WIN = 60                    # seconds, realised-vol window
+MAX_SPOT_AGE_S = 5             # index tick older than this -> index-based features unknown
 IV_LAG_MIN = 5
 
 
@@ -109,6 +115,13 @@ def day_features(inst, d, ds, tm):
     if sp.empty:
         return None, has_oi
     S = per_second_last(sp["recv"], sp["last_price"].where(sp["last_price"] > 0).values, grid)
+    # index freshness: seconds since the last index tick. Older than MAX_SPOT_AGE_S -> every index-based
+    # feature is unknown (an old index price would fake a stale-quote signal)
+    tick_sec = set(sp.loc[sp["last_price"] > 0, "recv"].dt.floor("s"))
+    has_tick = np.array([g in tick_sec for g in grid])
+    last_tick = pd.Series(np.where(has_tick, np.arange(len(grid)), np.nan)).ffill().values
+    spot_age = np.where(np.isnan(last_tick), np.inf, np.arange(len(grid)) - last_tick)
+    S = np.where(spot_age > MAX_SPOT_AGE_S, np.nan, S)
     lnS = np.log(S)
     spot_ret = {k: (lnS - np.roll(lnS, k)) * 1e4 for k in K_SPOT}
     for k in K_SPOT:
@@ -179,6 +192,7 @@ def day_features(inst, d, ds, tm):
             prev[:300] = np.nan
             f["oi_chg_5m"] = (oi / prev - 1) * 100
         f["rv_ratio"] = rv_ratio
+        f["spot_age"] = np.where(np.isinf(spot_age), np.nan, spot_age)
         for c in [c for c in f if c.startswith(("lag_", "stale_", "ofi_", "iv_chg", "oi_chg")) or c == "delta"]:
             f[c] = np.where(dead, np.nan, f[c])
         f["book_age"] = np.where(np.isinf(book_age), np.nan, book_age)
@@ -200,6 +214,10 @@ def ofi_self_test():
         ((100.00, 500, 100.10, 400), (100.00, 500, 100.10, 900), -500),   # ask same, line grew: - (+500)
         ((100.00, 600, 100.10, 400), (100.00, 600, 100.10, 900), -500),   # same, only ask changed
         ((100.00, 500, 100.10, 400), (0.0, 0, 100.10, 400), 0),           # invalid new quote: ignored
+        ((0.0, 0, 100.10, 400), (100.00, 500, 100.10, 400), 0),           # invalid previous quote: ignored
+        ((100.00, 500, 100.10, 400), (100.10, 300, 100.10, 400), 0),      # crossed/locked new book: ignored
+        ((100.00, 500, 100.10, 400), (100.05, 200, 100.15, 300), +600),   # both move up: +200 - (-400)
+        ((100.00, 500, 100.10, 400), (99.95, 600, 100.05, 100), -600),    # both move down: -500 - (+100)
     ]
     ok = True
     for before, after, exp in cases:
