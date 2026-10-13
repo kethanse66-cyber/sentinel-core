@@ -225,7 +225,7 @@ def wild_cluster_p(y, X, groups, j, B, rng):
 def main():
     rng = np.random.default_rng(0)
     t0 = time.time()
-    res, dec_rows = [], []
+    res, dec_rows, stale_rows = [], [], []
     for inst in LOT:
         D = load(inst)
         if D is None:
@@ -272,6 +272,12 @@ def main():
         res.append({"inst": inst, "feature": "direction_check", "toward_rs": g.loc[toward, "total_60s"].mean(),
                     "away_rs": g.loc[away, "total_60s"].mean(), "fresh_rs": g.loc[~big, "total_60s"].mean(),
                     "toward_n": int(toward.sum()), "away_n": int(away.sum())})
+        # clean stale buckets for the figure (deciles 4-6 are all "not behind" ties, so they carry no information)
+        edges = [-np.inf, -20, -2, 2, 20, np.inf]
+        bk = pd.cut(g["stale_aligned"], edges, labels=range(5), right=False)
+        sb = g.groupby(bk, observed=True)["total_60s"].agg(total_60s="mean", fills="size").reset_index()
+        sb = sb.rename(columns={"stale_aligned": "bucket"}); sb.insert(0, "inst", inst)
+        stale_rows.append(sb)
         # OI incremental test
         need = ["abs_oi_chg", "ofi_aligned", "rv_ratio", "p_stressed", "total_60s"]
         h = D.dropna(subset=need)
@@ -295,7 +301,9 @@ def main():
     if dec_rows:
         Q = pd.concat(dec_rows, ignore_index=True)
         Q.to_csv(os.path.join(REPORTS, "toxicity_deciles.csv"), index=False)
-        figure(Q)
+        SB = pd.concat(stale_rows, ignore_index=True)
+        SB.to_csv(os.path.join(REPORTS, "toxicity_stale_buckets.csv"), index=False)
+        figure(Q, SB)
     print("\nIC = Spearman correlation per day, averaged; negative = higher danger -> worse fill (what we want).")
     print("t(days), days + and sign-flip p treat each DAY as one observation (the honest sample size).")
     print(f"shift p = share of {N_PLACEBO} time-shifted placebos at least as strong (smallest possible {1 / (N_PLACEBO + 1):.3f}).")
@@ -303,37 +311,55 @@ def main():
           f"({time.time() - t0:.0f}s)")
 
 
-def figure(Q):
+STALE_BUCKETS = ["index moved\nAWAY >= Rs 20", "away\nRs 2-20", "quote up\nto date", "toward\nRs 2-20",
+                 "index moved\nTOWARD >= Rs 20"]
+
+
+def figure(Q, SB):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
     COLOR = {"nifty": "#2a78d6", "banknifty": "#eb6834"}
-    show = ["stale_aligned", "combined_A"]
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), dpi=150, sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), dpi=150, sharey=True)
     fig.patch.set_facecolor(SURFACE)
-    for ax, col in zip(axes, show):
-        ax.set_facecolor(SURFACE)
-        sub = Q[Q["feature"] == col]
+
+    def bars(ax, sub, key):
         insts = list(sub["inst"].unique())
         w = 0.8 / max(len(insts), 1)
         for i, inst in enumerate(insts):
-            g = sub[sub["inst"] == inst]
-            x = g["dec"].astype(int).values + (i - (len(insts) - 1) / 2) * w
+            g = sub[sub["inst"] == inst].sort_values(key)
+            x = g[key].astype(int).values + (i - (len(insts) - 1) / 2) * w
             ax.bar(x, g["total_60s"].values, width=w * 0.92, color=COLOR.get(inst, INK2), label=inst.upper())
+        ax.set_facecolor(SURFACE)
         ax.axhline(0, color=INK2, lw=1)
-        ax.set_title(LABEL[col], color=INK, fontsize=10, loc="left")
-        ax.set_xticks(range(1, 11))
-        ax.set_xlabel("decile of the signal (1 = safest, 10 = most dangerous)", color=INK2, fontsize=8.5)
         ax.grid(axis="y", color=GRID, lw=0.8); ax.set_axisbelow(True)
         for sp in ("top", "right"):
             ax.spines[sp].set_visible(False)
         ax.tick_params(colors=INK2, labelsize=8)
+
+    ax = axes[0]
+    bars(ax, SB, "bucket")
+    ax.set_xticks(range(5)); ax.set_xticklabels(STALE_BUCKETS, fontsize=7.5)
+    ax.set_title("Stale quote: how far behind the index, and which way", color=INK, fontsize=10, loc="left")
+    ax.set_xlabel("Rs per lot our quote is behind the index (direction relative to our side)", color=INK2, fontsize=8.5)
+    ax = axes[1]
+    bars(ax, Q[Q["feature"] == "combined_A"], "dec")
+    ax.set_xticks(range(1, 11))
+    ax.set_title(LABEL["combined_A"] + " (fixed before seeing results)", color=INK, fontsize=10, loc="left")
+    ax.set_xlabel("decile of the score (1 = safest, 10 = most dangerous)", color=INK2, fontsize=8.5)
     axes[0].set_ylabel("Rs per lot per fill (spread + 60 s markout)", color=INK2, fontsize=9)
-    axes[0].legend(frameon=False, fontsize=8.5)
-    fig.suptitle("Do our fills get worse when the danger signal is high? (development days)", color=INK, fontsize=11, x=0.01, ha="left")
+    axes[0].legend(frameon=False, fontsize=8.5, loc="lower left")
+    fig.suptitle("Do our fills get worse when the danger signal is high? (development days, before costs)",
+                 color=INK, fontsize=11, x=0.01, ha="left")
     fig.tight_layout()
-    fig.savefig(os.path.join(REPORTS, "toxicity_deciles.png"), facecolor=SURFACE)
+    out = os.path.join(REPORTS, "toxicity_deciles.png")
+    try:
+        fig.savefig(out, facecolor=SURFACE)
+    except OSError:
+        out = out.replace(".png", "_new.png")             # the old picture is open in a viewer and locked
+        fig.savefig(out, facecolor=SURFACE)
+    print("Saved", out)
 
 
 if __name__ == "__main__":
