@@ -1,7 +1,7 @@
-﻿"""SENTINEL - "What is speed worth?" figure from speed_test.csv (quote at the touch, T0, after costs).
+﻿"""Figure: what is speed worth? From speed_test.csv (T0 at the touch, after costs).
 
-One line per index: Rs per lot per fill after NSE costs vs the reaction delay of the quoting loop.
-Output: E:\\sentinel\\reports\\speed_value.png
+One line per index: Rs per lot per fill against the reaction delay.
+Writes reports/speed_value.png
 """
 import os
 import pandas as pd

@@ -1,17 +1,14 @@
-﻿"""SENTINEL Oct 13 (extra) - where is the money? A ceiling check before building strategy D.
+﻿"""Where is the money? A quick ceiling check before building strategy D.
 
-Question: if we simply did NOT trade in the two danger situations found today, would what is left make
-money AFTER costs? If even this best case is negative, strategy D cannot work as planned - better to know now.
+If we just skipped the fills in the two danger situations from the Oct 13 validation, would the rest
+make money after costs? If not even that works, D can't work either.
+  stale:    our quote was >= Rs 20/lot behind the index and the index moved towards our side
+  stressed: p_stressed >= 0.5
+Every queue-model fill (proportional, all strategies, dev days): spread + 60 s markout - costs, per lot.
+Fills with a missing feature are reported as unknown, not safe.
+This is a diagnostic, not a bound: dropping fills ignores how inventory and later quotes would change.
 
-Danger rules (fixed before running this, from the Oct 13 validation - not tuned here):
-  stale danger : our quote was >= Rs 20 per lot behind the index, and the index moved TOWARD our side
-  stressed     : HMM p_stressed >= 0.5 (more likely stressed than calm)
-For every queue-model fill (proportional scenario, every strategy), on development days only:
-  net = spread capture + 60 s markout - NSE costs (member, no brokerage), Rs per lot
-A fill with a missing feature is "unknown" (reported separately), never "safe".
-DIAGNOSTIC, not a strategy and not a true upper bound: removing fills ignores how inventory, later quotes and
-later fills would change. Read it as "is there any money in the safe fills at all?", not as tomorrow's P&L.
-Output: E:\\sentinel\\reports\\money_map.csv
+Writes reports/money_map.csv
 """
 import glob, os, time
 import numpy as np

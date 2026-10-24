@@ -1,13 +1,13 @@
-﻿"""SENTINEL Sec 2.5 - build 1-minute implied-volatility snapshots from clean MBP-5 data.
+﻿"""Build 1-minute implied vol snapshots from the clean MBP-5 data.
 
-For each trading day and instrument (NIFTY, BANKNIFTY):
-  1. As-of snapshot every minute 09:16-15:29 IST: last quote per option, last index print.
-  2. Forward F from put-call parity at the 3 strikes nearest spot: F = K + (C - P) / D.
-  3. IV of bid, mid and ask for every option with iv.implied_vol (Black-76 on F).
-Output: C:\\quant-data\\sentinel\\iv\\<inst>\\date=YYYY-MM-DD\\iv.parquet (skips days already built).
+Every minute 09:16-15:29: last quote per option and last index print, forward from put-call parity
+on the 3 strikes nearest spot (F = K + (C - P) / D), then bid/mid/ask IV with iv.implied_vol.
+Skips days that are already built.
 
-Usage:  python build_iv.py            # build missing days
-        python build_iv.py --force    # rebuild everything
+    python build_iv.py            build missing days
+    python build_iv.py --force    rebuild everything
+
+Writes C:/quant-data/sentinel/iv/<inst>/date=YYYY-MM-DD/iv.parquet
 """
 import glob, os, sys
 import numpy as np

@@ -1,14 +1,11 @@
-﻿"""SENTINEL Oct 12 (extra) - Test A: how late does our data arrive? (NSE exchange time -> our EC2 receive time)
+﻿"""How late does our data arrive? (exchange timestamp -> time our EC2 logger got it)
 
-Every logged tick has two clocks: exchange_timestamp (stamped by NSE / the broker) and recv (when our EC2
-logger received it). delay = recv - exchange_timestamp.
+delay = recv - exchange_timestamp. If the exchange clock only has whole seconds, a tick stamped 10:00:05
+happened somewhere in that second, so the observed delay is the true delay plus 0-1 s. In that case the
+1st percentile is the better estimate and the median overstates it by about 0.5 s. The script prints
+which case applies. EC2 runs NTP, so clock skew is small next to this.
 
-If the exchange clock only has whole seconds (checked below), a tick stamped 10:00:05 happened somewhere in
-10:00:05.000-10:00:05.999, so the observed delay = true delay + a random 0-1 s. Then:
-    true delay ~ the LOW end of the observed delays (1st percentile), and the median overstates it by ~0.5 s.
-The script prints which case applies. EC2 keeps its clock in sync (NTP), so clock skew is small next to this.
-
-Output: E:\\sentinel\\reports\\feed_latency.csv (per instrument, day, index vs options)
+Writes reports/feed_latency.csv
 """
 import glob, os
 import numpy as np

@@ -1,23 +1,16 @@
-﻿"""SENTINEL Oct 12 - HMM stressed-regime probability (the 5th toxicity feature), trained on ONE YEAR of Dhan data.
+﻿"""Stressed-regime probability from a 2-state Gaussian HMM trained on a year of Dhan data.
 
-v2: v1 trained on the 3-14 logged days before each day, so "stressed" drifted (one quiet week defined normal).
-Now a 2-state Gaussian HMM (calm / stressed) is trained ONCE on the 1-year Dhan 1-minute history, using only days
-BEFORE the first logged day (Sep 16). Every logged day is then a pure out-of-sample day: no look-ahead by
-construction. Same method as the OFI paper (rank-transformed inputs, states labelled by volatility).
+The HMM (calm / stressed) is trained once on Dhan 1-minute history from before the first logged day
+(Sep 16), so every logged day is out of sample. Features on 1-minute bars, both available in Dhan and in
+our logs: |1-min index log return| and the std of the last 5 returns, in bp, rank-normal transformed with
+the training sample. (An earlier version also used ATM IV; it turned the HMM into an expiry-day
+detector because front ATM IV jumps near expiry, so it was dropped.)
 
-Features on 1-minute bars - chosen because they exist in BOTH the Dhan history and the EC2 logs:
-    absret  |index log return over the last minute|                  basis points
-    rv_5m   std of the last 5 one-minute index log returns            basis points
-(v2 also used ATM implied vol; it made the HMM an expiry-day detector, because front-expiry ATM IV jumps
- mechanically as expiry nears. v2.1 uses index movement only; ATM IV is kept as a printed diagnostic.)
-Each input is mapped through the TRAINING sample's empirical distribution, then to normal scores.
+On logged days p_stressed at minute m uses the forward filter only (bars up to m), and each second takes
+the latest minute at or before it. BANKNIFTY uses its own Dhan history if there is one, otherwise the
+NIFTY regime.
 
-On the logged days, p_stressed at minute m uses the FORWARD filter (bars up to m only, never the smoothed
-probability) and bars built from data at or before the minute stamp m; each second takes the latest minute at or
-before it. BANKNIFTY uses its own Dhan history if present, otherwise the NIFTY regime (market-wide stress) at the
-same timestamp - the summary says which.
-
-Adds column p_stressed to C:\\quant-data\\sentinel\\toxicity\\<inst>\\date=<day>\\features.parquet
+Adds p_stressed to C:/quant-data/sentinel/toxicity/<inst>/date=<day>/features.parquet
 """
 import glob, os, time, warnings
 import numpy as np

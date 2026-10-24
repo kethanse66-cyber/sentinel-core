@@ -1,21 +1,15 @@
-"""SENTINEL Oct 21: operational controls ("emergency brakes") on top of frozen D + the frozen risk layer.
+"""Operational brakes on top of frozen D + the Oct 20 risk layer.
 
-Base = frozen D with the portfolio risk layer frozen on Oct 20 (delta 30% + vega 30% of the median day's peak).
-Brakes added here, each switched on in turn so its effect is visible:
-  1. DAILY LOSS LIMIT  - mark-to-market P&L (cash + inventory at mid, minus NSE costs so far) checked every second.
-                         Below -LOSS_X x the median dev-day loss of the base -> HALT: no quotes for the rest of day.
-  2. PANIC-FLATTEN     - on halt, every open position is closed at once by crossing the spread
-                         (sell longs at the bid, buy back shorts at the ask). Costs the spread, risk goes to zero.
-  3. DEAD-MAN SWITCH   - whole-feed check: if fewer than DM_FRAC of options have a fresh book, ALL quotes are
-                         pulled until the feed recovers (the per-option 10 s age rule already exists in the engine).
-  4. ORDER-RATE BREAKER- every order action (new quote, price change, cancel) uses budget. Zerodha Kite Connect
-                         limits: 10 orders/s, 400/min, 5,000/day per account (forum, Zerodha staff; treated here as
-                         applying to every action - modifications may be counted differently, stated as assumption).
-                         With no budget left, an existing order is simply left where it is (no action possible).
-  5. EVENT LOG         - every brake event is appended to reports/event_log.csv; each line carries the SHA-256 of
-                         the previous line, so any later edit breaks the chain (tamper-evident, append-only).
-With every brake off, the engine must equal risk.run_port fill for fill (checked every day).
-Output: E:\\sentinel\\reports\\controls_daily.csv, controls.csv, event_log.csv
+Each brake is switched on in turn so its effect shows up separately:
+  1. daily loss limit: mark-to-market P&L checked every second; below 1.5x the median dev-day loss we halt
+  2. flatten: on a halt, close everything by crossing the spread
+  3. dead-man switch: if fewer than half the options have a fresh book, pull all quotes until it recovers
+  4. order budget: every place/modify/cancel counts against Kite's 10/s, 400/min, 5000/day
+     (assumed to apply to every action; when the budget is gone the existing order just stays)
+  5. event log: every brake event goes to reports/event_log.csv, each line hashed with the previous one
+
+With all brakes off this has to match risk.run_port exactly (checked every day).
+Writes reports/controls_daily.csv, controls.csv, event_log.csv
 """
 import glob, hashlib, os, time
 import numpy as np
@@ -162,7 +156,7 @@ def run_ctl(mid, bb, ba, age, bpx, bqt, apx, aqt, tr_start, tr_px, tr_vol, flat_
             # bid side: does this second need an order action?
             act_b = (np.isnan(want_b) and not np.isnan(b_px[i])) or \
                     (not np.isnan(want_b) and (np.isnan(b_px[i]) or abs(want_b - b_px[i]) > tick * 0.01))
-            if act_b and np.isnan(want_b):   # CANCEL: always allowed (emergency priority); counted
+            if act_b and np.isnan(want_b):   # cancels are always allowed, but counted
                 used_sec += 1; used_min += 1; used_day += 1
                 if used_sec > r_sec or used_min > r_min or used_day > r_day:
                     over_cancels += 1
@@ -184,7 +178,7 @@ def run_ctl(mid, bb, ba, age, bpx, bqt, apx, aqt, tr_start, tr_px, tr_vol, flat_
                         sec_flag_min = mn; assert ne < ecap; ev_t[ne] = t; ev_c[ne] = 6; ev_v[ne] = used_sec; ne += 1
             act_a = (np.isnan(want_a) and not np.isnan(a_px[i])) or \
                     (not np.isnan(want_a) and (np.isnan(a_px[i]) or abs(want_a - a_px[i]) > tick * 0.01))
-            if act_a and np.isnan(want_a):   # CANCEL: always allowed (emergency priority); counted
+            if act_a and np.isnan(want_a):   # cancels are always allowed, but counted
                 used_sec += 1; used_min += 1; used_day += 1
                 if used_sec > r_sec or used_min > r_min or used_day > r_day:
                     over_cancels += 1

@@ -1,6 +1,8 @@
-"""Test the live-feed safeguards of shadow_live.Shadow: late ticks are counted (never rewrite a closed second),
-cumulative-volume resets infer no trade and are counted, and a second run cannot write into an existing run's folder.
-Run: python test_shadow_feed.py <scratch_dir>"""
+"""Live feed safeguards in shadow_live.Shadow: late ticks are counted and never rewrite a closed second,
+a drop in cumulative volume doesn't create a trade, and a second run can't write into an existing run folder.
+
+    python test_shadow_feed.py <scratch_dir>
+"""
 import os, sys, shutil
 import shadow_live as SL
 
@@ -15,8 +17,8 @@ lv = [100.0, 99.95, 99.9, 99.85, 99.8]; av = [100.1, 100.15, 100.2, 100.25, 100.
 g0 = SL.sod("09:20:00")
 sh.on_tick(g0 + 0.5, 1, 100.0, 1000, lv, q, av, q)
 sh.on_tick(g0 + 1.2, 1, 100.0, 1500, lv, q, av, q)       # trade of 500
-sh.on_tick(g0 + 0.9, 1, 100.0, 1600, lv, q, av, q)       # LATE: second g0 is already closed
-sh.on_tick(g0 + 2.1, 1, 100.0, 900, lv, q, av, q)        # volume RESET (went down)
+sh.on_tick(g0 + 0.9, 1, 100.0, 1600, lv, q, av, q)       # late: second g0 is already closed
+sh.on_tick(g0 + 2.1, 1, 100.0, 900, lv, q, av, q)        # volume reset (went down)
 assert sh.stats["late_ticks"] == 1, sh.stats
 assert sh.stats["volume_resets"] == 1, sh.stats
 try:

@@ -1,17 +1,14 @@
-﻿"""SENTINEL shadow mode (daily) - run the FROZEN strategy D on one logged day and write the daily report.
+﻿"""Daily shadow report: run frozen D on one logged day and write it up.
 
-D only uses information known at each second, so replaying a finished day gives exactly the decisions it would
-have made live. Days after DEV_LAST_DAY (Oct 15) are TEST days: they are only evaluated, never tuned on.
-Inputs (made by the daily chain before this script): clean data, iv, toxicity features with p_stressed.
-For each instrument the report shows T0 and D: fills, spread earned, price move against us at 1 / 5 / 60 s,
-net P&L after member costs (marked at the last mid; and an ESTIMATE after closing leftover inventory at half the
-final spread + fees, blank if the final quote is invalid), D's loss cut vs T0,
-and how that compares with the development-day average (the backtest's prediction).
-The evening chain (run_shadow.ps1) cleans / builds IV / features / p_stressed for EVERY day not yet built (each
-script skips days already done), so any requested date is covered as long as its raw data is synced.
-Usage: python shadow_daily.py 2026-10-16      (default: every logged day after DEV_LAST_DAY not yet reported)
-Output: E:\\sentinel\\reports\\shadow\\shadow_results.csv (one row per instrument/day/strategy, appended),
-        E:\\sentinel\\reports\\shadow\\report_<day>.txt
+D only uses what it knows at each second, so replaying a finished day gives the same decisions it would
+have made live. Days after Oct 15 are test days and are never tuned on.
+For each instrument: T0 and D fills, spread earned, move against us at 1/5/60 s, net P&L after costs
+(marked at the last mid, plus a rough estimate after closing leftover inventory), D's loss cut vs T0, and
+the dev-day average for comparison. run_shadow.ps1 builds the inputs first.
+
+    python shadow_daily.py 2026-10-16     (no date = every test day not reported yet)
+
+Writes reports/shadow/shadow_results.csv and reports/shadow/report_<day>.txt
 """
 import glob, os, sys, time
 import numpy as np
@@ -67,14 +64,13 @@ def run_day(inst, ds):
         mark = a["mid"][valid[-1]]
         mark_age = max(mark_age, (n - 1 - valid[-1]) + int(a["age"][valid[-1]]))   # seconds since that quote updated
         lb, la = a["bb"][valid[-1]], a["ba"][valid[-1]]
-        # closing estimate only from a valid, FRESH final quote; one bad option blanks the instrument-day (conservative)
+        # closing estimate only from a valid, fresh final quote; one bad option blanks the whole instrument-day
         if not (np.isfinite(lb) and np.isfinite(la) and lb > 0 and la > lb and mark > 0
                 and a["age"][valid[-1]] <= MAX_QUOTE_AGE_S):
             liq_ok = False
         half = (la - lb) / 2 if liq_ok else 0.0
-        # FROZEN D, exactly as developed and validated (strategy_d.py): each rule reads its own signal and an
-        # unknown value cannot fire that rule (stale unknown -> no pull; stress unknown -> no widening).
-        # Changing this policy now would change the frozen strategy, so it stays; unknown fills are counted.
+        # frozen D as in strategy_d.py: an unknown signal can't fire its rule (no pull / no widening).
+        # Kept as frozen; fills with an unknown signal are counted.
         lag0, ps0 = np.nan_to_num(lag, nan=0.0), np.nan_to_num(ps, nan=0.0)
         args = (a["mid"], a["bb"], a["ba"], a["age"], a["bpx"], a["bqt"], a["apx"], a["aqt"],
                 a["tr_start"], a["tr_px"], a["tr_vol"], flat_from, QMAX, TICK, MAX_QUOTE_AGE_S)

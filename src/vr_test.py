@@ -1,23 +1,17 @@
-﻿"""Gamma project - step 0: is NIFTY's intraday mean reversion real? (variance ratio test, 1 year of Dhan minutes)
+﻿"""Is NIFTY's intraday mean reversion real? Variance ratio test on a year of Dhan minutes.
 
-The whole gamma project rests on one observation from vrp_test.py: measured with 15-minute returns NIFTY moved
-more (RV 12.0) than measured once a day (9.9). If that is just noise, the project has no motivation. Test it first.
+The gamma idea came from vrp_test.py: NIFTY's RV from 15-minute returns was 12.0 vs 9.9 from daily returns.
+If that's noise there's nothing to build on, so test it first.
 
-Variance ratio  VR = mean over days of (day's return)^2 / mean over days of (sum of the day's squared m-min returns)
-  VR = 1  : moves add up like a random walk
-  VR < 1  : moves inside the day partly reverse (mean reversion)    VR > 1 : moves continue (trend)
-Ratio of MEANS (not mean of daily ratios), so a day with a near-zero return cannot blow it up. Numerator and
-denominator are reported separately.
-Uncertainty: day-block bootstrap (resample whole days, 9,999 times) -> 95% interval and p-value for VR = 1. Resampling
-days keeps fat tails and the bars inside a day together, so no normality or homoskedasticity is assumed.
-Versions (fixed before running):
-  A open-to-close 09:15-15:30, 15-min bars            <- PRIMARY
-  B skip the first 15 minutes (09:30-15:30)            does the open drive it?
-  C 15:15 -> 15:15 next day incl. the overnight gap    the version vrp_test.py used
-  D, E bar size 5 min / 30 min                         sensitivity
-Also: first-order autocorrelation of 15-min returns inside the day (negative = reversal), day-clustered t.
-Stability: first half vs second half of the year.
-Output: E:\\sentinel\\reports\\vr_test.csv
+VR = mean over days of (day return)^2 / mean over days of (sum of the day's squared bar returns)
+  VR = 1 random walk, VR < 1 moves inside the day partly reverse, VR > 1 they continue.
+A ratio of means, so a day with a near-zero return can't blow it up. 95% interval and p-value from a
+day bootstrap (9,999 draws).
+Versions, fixed in advance: A open-to-close 15-min bars (primary), B without the first 15 minutes,
+C 15:15 to 15:15 including the overnight gap, D/E 5 and 30 minute bars. Also the lag-1 autocorrelation
+of 15-min returns, and first half vs second half of the year.
+
+Writes reports/vr_test.csv
 """
 import os
 import numpy as np

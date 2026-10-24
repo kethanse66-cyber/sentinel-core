@@ -1,32 +1,16 @@
-"""SENTINEL red team, step 1: the worst observed short-horizon adverse markouts (the sniper's target).
+"""Red team part 1: how bad are the worst real windows? This is the target for the sniper.
 
-Idea: the sniper (fake informed trader) must be no stronger than the worst real traders we have seen.
-So before building him, we measure the target he must match.
+On dev days, replay T0 (proportional queue) on every option and take the 1 s markout of each fill,
+(mid 1 s later - mid before the fill) x side x lot. Cut days into 15-minute windows, keep windows with
+enough fills, and take the worst 10% by markout per fill. Two targets come out:
+  target_markout  pooled markout per fill in those windows
+  target_rate     fills per fresh-book option-minute in those windows
+Only fills before 15:10, in full windows, with a fresh book at t-1 and t+1 count; exposure uses the same
+rule. The dev days are split in time: the first half sets the target, the second half is a check.
+A bad markout is a proxy: jumps and volatility cause them too, so this is the worst outcome we saw, not
+proof of informed traders.
 
-Method (development days only, frozen T0 quoting, proportional queue scenario):
-  1. Replay T0 on every option, collect every fill.
-  2. Markout of each fill at +1 s: (mid 1 s later - mid before the fill) x side x lot.
-     Negative = the trader on the other side knew something. (Oct 15: ~all of the 60 s loss is there after 1 s.)
-  3. Cut each day into 15-minute windows. Per window: fills, total markout, quotable option-minutes.
-  4. Keep windows with at least MIN_FILLS fills. The worst 10% by markout per fill = "worst real attacker".
-  5. Report the two numbers the sniper is tuned to:
-       target_markout = pooled markout per fill in the worst windows (Rs per lot)
-       target_rate    = valid-markout fills per fresh-book option-minute, worst windows (pooled)
-Exposure = FRESH-BOOK option-seconds (valid non-crossed book, age <= MAX_QUOTE_AGE_S, before the 15:10 flatten).
-Scoring cohort = fills BEFORE the 15:10 flatten (post-flatten fills are counted in fills_all but not scored),
-so fills, markouts and exposure cover the same period. The sniper script uses this exact definition.
-It is not exact T0 quote time (inventory caps can block one side); the sniper is measured on the SAME unit, so
-the comparison is like-for-like. Only full 15-min windows enter the target (the short last window is dropped).
-Fill timing (run_ds): the quote is set from the book at second t, the fill is recorded at s = t+1 = ft, so
-mid[ft-1] is the mid our quote was based on (same convention as robustness_d). day_arrays keeps only rows with
-bid > 0 and ask > bid, so every finite mid comes from a valid, non-crossed book.
-Markout uses only fills whose reference (t-1) and future (t+1) books are BOTH fresh; fills dropped are counted.
-Same fill cohort (valid-markout fills) is used for markout and rate.
-Caveat: a bad 1 s markout is an adverse-selection PROXY. Price jumps and volatility also cause it; we do not
-observe the counterparty's information. The target is "worst observed outcome", not "proven informed traders".
-Calibration discipline: dev days are split in time. The FIRST half is used to set the target (calibration);
-the SECOND half is only reported, as a check that the target is stable. Test days (from Oct 16) are never read.
-Output: E:\\sentinel\\reports\\redteam_windows.csv (every window), redteam_target.csv (the targets)
+Writes reports/redteam_windows.csv, redteam_target.csv
 """
 import glob, os, time
 import numpy as np

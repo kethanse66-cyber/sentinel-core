@@ -1,26 +1,19 @@
-"""SENTINEL red team, step 2: build the sniper and set his dials on CALIBRATION days only.
+"""Red team part 2: build the sniper and set its dials on the calibration days only.
 
-The sniper (fake informed trader):
-  - sees the mid H = 1 s into the future (same horizon as the markout; Oct 15: ~all the loss is there by 1 s)
-  - hits our BID when the future mid is more than c ticks BELOW our bid  (we buy, price then falls)
-    lifts our ASK when the future mid is more than c ticks ABOVE our ask (we sell, price then rises)
-  - at most k hits per option per minute (so he cannot take every second)
-  - he trades BEFORE the normal market in that second; a hit quote is gone and is re-quoted next second.
-With k = 0 the engine must equal robustness_d.run_ds fill for fill (checked on every option).
+The sniper is a fake informed trader:
+  - sees the mid 1 s ahead
+  - hits our bid when the future mid is more than c ticks below it, lifts our ask when it is c ticks above
+  - at most k hits per option per minute
+  - trades before the normal market in that second; a hit quote comes back the next second
+With k = 0 the engine has to match robustness_d.run_ds exactly.
 
-Calibration objective (stated explicitly): with the sniper switched on, the WHOLE calibration period should look
-like the worst 10% of real windows did without him - "every window as bad as the worst real windows".
-  target_markout : attacked T0's pooled +1 s markout per fill (all calibration fills) = worst-window markout
-  target_rate    : attacked T0's fills per fresh-book option-minute = worst-window rate
-Same cohort as step 1 (shared valid_fresh): fills before the 15:10 flatten inside full 15-min windows, with a valid
-+1 s markout (valid, non-crossed, fresh book at t-1 and t+1); exposure = valid fresh-book option-seconds before 15:10. Residuals of BOTH targets are reported.
-This is a FUTURE-INFORMED attacker (perfect 1 s foresight, rate-capped): a stress model, not a reconstruction
-of real informed traders.
-Data use: only calibration days are replayed. The main sniper uses calibration targets only. The STRESS sniper
-picks, from the same calibration-day grid, the dials closest to the CHECK-part targets (read from
-redteam_target.csv): a post-hoc construction added after seeing October got worse, not a check-period
-calibration. Strategies are never changed. Test days (from Oct 16) are not read.
-Output: E:\\sentinel\\reports\\redteam_grid.csv (every grid point), redteam_sniper.csv (chosen dials)
+Goal: with the sniper on, the whole calibration period should look like the worst 10% of real windows
+did without it (same markout per fill and same fill rate, same cohort as part 1). It is a stress model
+with perfect 1 s foresight, not a model of real informed traders.
+The stress sniper is picked from the same grid to match the check-period targets; that was added after
+October got worse, so it is post hoc. Test days are not read.
+
+Writes reports/redteam_grid.csv, redteam_sniper.csv
 """
 import os, time
 import numpy as np
@@ -145,8 +138,8 @@ FULL_END = 24 * 900    # step 1 uses the 24 full 15-min windows (09:20-15:20); t
 
 
 def fill_stats(a, ft, fs, sn, lot, flat_from):
-    """Same cohort as step 1: fills before the flatten, in full windows, with a valid +H s markout; exposure =
-    valid fresh-book option-seconds before the flatten. Returns (valid fills, valid sniper fills, summed markout, exposure minutes, executed fills)."""
+    """Same cohort as part 1 (before the flatten, full windows, valid +H s markout).
+    Returns (valid fills, valid sniper fills, summed markout, exposure minutes, executed fills)."""
     mid = a["mid"]; n = len(mid)
     fresh = valid_fresh(a)
     ex = fresh.copy(); ex[flat_from:] = False; ex[FULL_END:] = False
@@ -214,13 +207,11 @@ def main():
     G = pd.DataFrame(rows)
     os.makedirs(REPORTS, exist_ok=True)
     G.to_csv(os.path.join(REPORTS, "redteam_grid.csv"), index=False)
-    # Run 1 showed no (c, k) matches BOTH targets: at a realistic fill rate the sniper cannot reach the tail
-    # markout. So two snipers bracket the attack (like the three queue scenarios bracket the queue):
-    #   RATE-MATCHED   : fill rate within RATE_TOL of target; among those, the most damaging (c, k)
-    #                    = strongest attacker that trades no more often than real worst windows
-    #   DAMAGE-MATCHED : the lowest-intensity (c, k) whose markout reaches the target (fewest extra trades)
-    #                    = attacker as damaging as the worst windows, whatever rate that needs; if no grid point
-    #                      reaches it, the most damaging point is used and flagged NOT REACHED
+    # No (c, k) hits both targets: at a realistic fill rate the sniper can't reach the tail markout.
+    # So two snipers bracket it, like the three queue scenarios:
+    #   rate-matched: fill rate within RATE_TOL of target, and the most damaging of those
+    #   damage-matched: the lowest-intensity (c, k) that reaches the markout target; if none does,
+    #                   the most damaging point, flagged NOT REACHED
     chosen = []
     print(f"\nCHOSEN SNIPERS (h = {H} s)")
     print(f"{'inst':9s} {'target':14s} {'sniper':15s} {'c':>3s} {'k':>3s} {'mk/fill':>8s} {'target':>8s} "

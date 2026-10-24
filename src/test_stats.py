@@ -1,26 +1,17 @@
-"""SENTINEL test-day statistics - is frozen D's win on the test days more than luck, and where does it sit vs development?
+"""Test-day statistics: frozen D vs T0.
 
-Inputs (already written by the pipeline, nothing is re-run):
-  reports\\shadow\\shadow_results.csv   test days (after DEV_LAST_DAY): T0 and D net P&L per instrument-day
-                                       (append-only log: a re-run supersedes earlier rows, so the LAST row per
-                                       instrument/date/strategy is used; the number of superseded rows is printed)
-  reports\\strategy_d_daily.csv         development days: the same two strategies (the reference)
-Completeness fails closed: an instrument-day is used only if both T0 and D are present, the oldest end-of-day mark
-age is known, finite, >= 0 and <= MAX_MARK_AGE_S; anything else is listed as 'incomplete or unknown'.
-Per instrument (the tests) and pooled at DATE level (a summary: NIFTY and BANKNIFTY on one date share the market,
-so their P&L differences are added per date and the date is the unit):
-  1. Sign test   - paired daily difference D - T0; ties (|diff| <= TIE_RS) are excluded from n;
-                   one-sided exact binomial p = P(wins >= k | n = wins + losses, 1/2). Evidence against 'D is no
-                   better than T0' under independent days - not proof of an edge, and not of profitability.
-  2. Magnitude   - pooled P&L difference in Rs (primary) and pooled loss cut 1 - sum(D) / sum(T0) (only while
-                   T0's pooled P&L is negative), with a 95% bootstrap interval resampling DATES (both instruments of
-                   a date stay together). Replicates with a non-negative T0 total are invalid for the ratio; their
-                   share is reported and the interval is withheld if more than 5% are invalid.
-  3. Reference   - test pooled cut inside the min-max range of development DAILY cuts. Descriptive only (a pooled
-                   number vs a daily range), not a statistical validation. The development reference was printed
-                   by shadow_daily.py before the first test day was replayed (Oct 16 report).
-The per-instrument tests are related (same dates); no multiple-testing correction is claimed.
-Output: E:\\sentinel\\reports\\test_stats.csv
+Reads reports/shadow/shadow_results.csv (test days) and reports/strategy_d_daily.csv (dev days). If a day
+was re-run, the last row wins. An instrument-day is used only if both T0 and D are there and the oldest
+end-of-day mark is known and under MAX_MARK_AGE_S.
+
+Per instrument, and pooled by date (NIFTY and BANKNIFTY on the same date count as one observation):
+  - sign test on the daily D - T0 difference (ties within TIE_RS dropped), one-sided binomial
+  - pooled rupee difference and loss cut 1 - sum(D) / sum(T0), with a bootstrap that resamples dates;
+    the loss-cut interval is withheld if too many resamples have T0 not losing
+  - whether the test cut falls inside the range of dev daily cuts (just descriptive)
+Days are treated as independent. The two instruments share dates, so no multiple-testing claim.
+
+Writes reports/test_stats.csv
 """
 import os
 import numpy as np

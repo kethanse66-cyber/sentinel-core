@@ -1,25 +1,16 @@
-"""SENTINEL Oct 22: ablation - what does each ingredient of the strategy really add?
+"""Ablation: how much does each part of the strategy add?
 
-Three ingredients, each switched on/off -> all 8 combinations, on the same development days:
-  G  inventory skew (GLFT, PASSIVE / one-sided): skew = q x lot x gamma x sigma^2 x tau_h (replay.py "BT" rule;
-                              sigma = causal EWMA of 1 s mid changes, gamma/tau_h from config). Quotes are never
-                              better than the touch, so a long book only BACKS OFF its bid (stops buying) - it does
-                              not lower its ask to sell faster. Symmetric GLFT (improving the reducing side) is a
-                              different experiment and is not tested here.
-  X  toxicity rules (frozen D): pull the stale side (|stale_lag| >= Rs 10), widen 2 ticks when p_stressed >= 0.5
-  R  portfolio risk layer    : frozen Oct 20 limits, delta 30% + vega 30% of the median day's peak exposure
-Baseline (all off) = T0, join the best bid/ask. Frozen D = X on; D with its risk layer = X + R.
-(The plan's "C = Greeks-GLFT quoting rule" was never built; the portfolio risk layer R is the Greek-aware part.)
+Three switches, all 8 combinations, on the development days:
+  G  inventory skew (GLFT, one-sided: a long book backs off its bid, it never improves the ask)
+  X  the D rules (pull the stale side at Rs 10/lot, widen 2 ticks when p_stressed >= 0.5)
+  R  the portfolio risk layer (delta 30% + vega 30% of the median day's peak)
+All off = T0. X on = D. X + R = D with its risk layer.
 
-Per configuration and day: net P&L after NSE costs, fills, and the markout breakdown per fill (Rs per lot):
-  spread = (mid before fill - fill price) x side      what we earned at the moment of the fill
-  move_h = (mid h s after - mid before fill) x side   how the market moved after, h = 1, 5, 30, 60, 300 s
-  cost   = NSE costs per fill
-(The replay runs on a 1 s grid, so sub-second horizons such as 100 ms cannot be measured here.)
-Effects: main effect of an ingredient = average over the other ingredients of (on - off), per day;
-two-way interaction = whether two ingredients add up, overlap or reinforce; 90% day-block bootstrap ranges.
-Checks: G-only must equal queue_model.run_book_q (BT0) and X+R (no G) must equal risk.run_port, fill for fill.
-Output: E:\\sentinel\\reports\\ablation_daily.csv, ablation.csv, ablation_effects.csv
+For each config and day: net P&L after costs, fills, and per fill the spread earned, the cost and the
+price move 1/5/30/60/300 s later. Main effects and two-way interactions use a 90% day bootstrap.
+G alone must match queue_model.run_book_q and X + R must match risk.run_port, fill for fill.
+
+Writes reports/ablation_daily.csv, ablation.csv, ablation_effects.csv
 """
 import glob, itertools, os, time
 import numpy as np

@@ -1,34 +1,18 @@
-﻿"""SENTINEL Oct 13 - does the danger meter predict bad fills? (development days only)
+﻿"""Do the danger signals predict bad fills? Dev days only.
 
-For every queue-model fill (proportional scenario, strategy STRAT) at second s, join the toxicity features
-known at the END of second s-1 - the moment our quote was set (replay timing: quote at end of t, fill in t+1).
-Outcome: total_60s = spread capture + 60 s adverse markout, Rs per lot (+ = good for us).
+Every queue-model fill (proportional, strategy STRAT) at second s is joined with the features known at
+the end of s - 1, when the quote was set. Outcome: spread + 60 s markout per lot.
+Features are signed so that high = danger for this fill: stale lag, OFI z-score and the 2 s index move
+(all aligned with our side), p_stressed, |iv change|, |oi change| and rv_ratio. Combined score A is the
+average within-day rank of stale, OFI, spot and p_stressed (fixed before looking, only fills with all 4).
+Score B drops OFI; it was added after OFI came out near zero, so it is a hypothesis for the test days.
 
-Features, "aligned" with the side of the fill so that HIGH = danger for THIS fill:
-  stale_aligned  = -side * stale_lag        index moved toward the side we are quoting (stale ask / stale bid)
-  ofi_aligned    = -side * ofi_5s_z         order flow pushing the price through our quote
-  spot_aligned   = -side * sign(delta) * spot_ret_2s
-  p_stressed     calm/stressed regime (HMM)          (not directional)
-  |iv_chg_5m|, |oi_chg_5m|, rv_ratio                  (not directional)
-  combined A     equal-weight average of the within-day rank scores of stale, ofi, spot (aligned) + p_stressed.
-                 Defined BEFORE seeing results. A fill gets a score only if ALL 4 parts exist (no mixing of
-                 2-part and 4-part averages). No fitting, so nothing to overfit.
-  combined B     the same without OFI (3 parts). Chosen AFTER seeing that OFI's IC is ~0 on development days,
-                 so treat it as a hypothesis for the Oct 16+ test days, not as evidence.
+Tests: deciles of each feature; daily Spearman IC with a sign-flip p over days; stale lag pointing at vs
+away from our side; a placebo that shifts each feature in time within the day; and whether OI adds
+anything after OFI, volatility and regime (day-clustered OLS plus a wild-cluster bootstrap, since there
+are only ~15 days).
 
-Tests
-  1. Deciles  : mean total_60s per decile of each feature (top decile = most dangerous moments).
-  2. IC       : Spearman correlation of feature vs total_60s per day; mean over days and t-stat across days.
-     sign-flip p: exact test on the daily ICs (all 2^days sign patterns) - treats each DAY as one observation,
-                  so it is not fooled by thousands of correlated fills within a day.
-  3. Direction: stale_lag pointing AT our side should hurt; pointing AWAY should not (mechanism check).
-  4. Placebo  : the same IC after CIRCULARLY SHIFTING the feature in time within each day (N_PLACEBO shifts).
-                A shift keeps the feature's own clustering (calm stretches, busy bursts) but breaks its timing
-                link to the fills - a stricter placebo than a plain shuffle. Smallest possible p = 1/(N+1).
-  5. OI       : does OI change add anything after controlling for OFI, volatility and regime? OLS with
-                day-clustered t, p-value from t(G-1), and a wild-cluster bootstrap p (Rademacher, null imposed),
-                which stays honest with only ~15 day-clusters.
-Output: E:\\sentinel\\reports\\toxicity_validation.csv, toxicity_deciles.csv, toxicity_deciles.png (hero figure 2)
+Writes reports/toxicity_validation.csv, toxicity_deciles.csv, toxicity_deciles.png
 """
 import glob, itertools, os, time
 import numpy as np

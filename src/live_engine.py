@@ -1,14 +1,12 @@
-"""SENTINEL live shadow - the quoting engine, one second at a time (pure Python, no numba).
+"""Quoting engine for the live shadow, one second at a time (plain Python, no numba).
 
-This is controls.run_ctl rewritten as a step function so it can run on a LIVE feed: every second the runner
-hands it the book at second t (decide quotes) and the trades + book of second s = t+1 (did our quotes fill?).
-Fed the same arrays, it must produce exactly the same fills as the backtest engine - test_live_engine.py checks
-that fill for fill. Nothing here sends orders: it is a shadow (would-be quotes, would-be fills).
+This is controls.run_ctl rewritten as a step function: each second it gets the book at t (decide quotes)
+and the trades and book of t + 1 (did they fill?). Given the same arrays it has to produce the same fills
+as the backtest; test_live_engine.py checks that. It never sends orders.
 
-Per option each second (frozen strategy D + frozen risk layer R + ops brakes):
-  quote at the touch (widened by D's stress rule), pull the stale side (D), block quotes that would push portfolio
-  |delta| / |vega| past the limits (R), halt + flatten below the daily loss limit, pull everything when the feed is
-  dead, count every order action (place / modify / cancel) against Kite's 10/s, 400/min, 5000/day.
+Per option per second: quote at the touch (wider when stressed), pull the stale side, block quotes that
+would push portfolio delta/vega past the limits, halt and flatten below the loss limit, pull everything
+when the feed is dead, and count every order action against Kite's limits.
 """
 import math
 import numpy as np
@@ -161,7 +159,7 @@ class Engine:
                       (not math.isnan(want) and (math.isnan(cur) or abs(want - cur) > tick * 0.01))
                 if not act:
                     continue
-                if math.isnan(want):                          # cancel: emergency priority, always allowed, counted
+                if math.isnan(want):                          # cancels are always allowed, but counted
                     used_sec += 1; self.used_min += 1; self.used_day += 1
                     if used_sec > self.r_sec or self.used_min > self.r_min or self.used_day > self.r_day:
                         self.over_cancels += 1

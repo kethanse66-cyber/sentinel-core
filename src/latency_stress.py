@@ -1,19 +1,16 @@
-"""SENTINEL latency stress test - does frozen D still beat T0 if its defences react LATE?
+"""What if D's rules react late? Delay the pull/widen decisions by k seconds.
 
-Every result so far assumes the two rules act instantly: the signal seen at second t changes the quote at t.
-Here the signals are delayed by k seconds: the pull / widen decision used at second t is the one computed from
-information at t - k (the first k seconds of the day have no decision yet -> no pull, no widening).
-Quote prices and the queue are unchanged, so this isolates the DEFENCES' reaction delay (signal latency).
-k in {0, 1, 2, 5} s. k = 0 must reproduce shadow_daily.py's D exactly (regression check, asserted per option).
-Score per instrument-day: net P&L marked at the last mid after member costs (as shadow_daily.py), and the loss
-cut vs T0 = 1 - D / T0 (only while T0's pooled P&L is a loss), plus the raw differences in Rs. Development and
-test days are reported separately. Incomplete days are detected, not hard-coded: if any option's last quote is
-more than MAX_MARK_AGE_S old at 15:25 (logger died), the day is flagged 'partial', kept in the daily CSV and left
-out of the summary. Day eligibility is the same as shadow_daily.py (so the k = 0 parity check is like-for-like).
-Parity: T0 and D+0s net P&L must equal shadow_results.csv (shadow_daily.py) for every test day it has reported.
-Caveat: this is signal latency inside the replay; it does not model cancel/ack latency or queue loss on re-quote.
-Frozen D, no tuning: this only measures it.
-Output: E:\\sentinel\\reports\\latency_stress_daily.csv, latency_stress.csv
+At second t the quote uses the decision made at t - k (nothing in the first k seconds). Quote prices and
+the queue are unchanged, so only the reaction delay of the rules changes. k = 0, 1, 2, 5.
+k = 0 must give exactly the frozen D (asserted per option), and T0 / D+0s must match
+shadow_results.csv on every test day already reported.
+
+Net P&L per instrument-day as in shadow_daily.py; loss cut vs T0 = 1 - D / T0 while T0 is losing, plus the
+rupee differences. Days where some option's last quote is over 10 minutes old at 15:25 are marked
+partial and left out of the summary. This is signal latency only: cancel/ack delays and queue loss on
+re-quoting are not modelled.
+
+Writes reports/latency_stress_daily.csv, latency_stress.csv
 """
 import glob, os, time
 import numpy as np

@@ -1,8 +1,9 @@
-"""Test: the live step engine must equal the backtest engine (controls.run_ctl) fill for fill.
+"""The live step engine has to match the backtest engine (controls.run_ctl) fill for fill.
 
-Synthetic day: 8 options, trending index, random books and trades, a dead-feed stretch, a no-bid stretch.
-Checked under: no brakes; risk limits; loss limit + flatten; dead-man; Kite order limits.
-Run: python test_live_engine.py   (prints PASS / raises AssertionError)
+Synthetic day with 8 options, a trending index, random books and trades, a dead-feed stretch and a no-bid
+stretch. Checked with no brakes, risk limits, loss limit + flatten, dead-man, and Kite order limits.
+
+    python test_live_engine.py
 """
 import numpy as np
 from risk import stack_day

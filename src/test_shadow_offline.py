@@ -1,9 +1,10 @@
-"""Test: a raw tick day replayed through shadow_live.py (tick by tick, live code path) must match the batch
-pipeline (build_iv -> toxicity_features -> regime_hmm forward filter -> risk.second_greeks -> controls.run_ctl).
+"""A raw tick day replayed through shadow_live.py has to match the batch pipeline
+(build_iv -> toxicity_features -> regime_hmm -> risk.second_greeks -> controls.run_ctl).
 
-Builds a synthetic logger-format day (index + 8 options, ticks at irregular times, stale stretches, trades),
-writes it as parquet, runs both paths and compares the signals and the fills.
-Run: python test_shadow_offline.py <scratch_dir>
+Builds a synthetic day in the logger's format (index + 8 options, irregular ticks, stale stretches,
+trades), runs both paths and compares signals and fills.
+
+    python test_shadow_offline.py <scratch_dir>
 """
 import json, math, os, sys
 import numpy as np
@@ -129,7 +130,7 @@ def main(root):
     sh = SL.Shadow("nifty", DAY, ins, params, os.path.join(root, "shadow", "run"), "test")
     sh.debug = True
     rep = SL.run_offline(sh, d)
-    # ---- compare: STRICT, everything asserted
+    # ---- compare (everything asserted)
     Lf = np.array(sh.eng.fills, dtype=float).reshape(-1, 5)
     B = np.column_stack([r[0], r[1], r[2], r[3], r[4]]).astype(float)
     srt = lambda A: A[np.lexsort((A[:, 2], A[:, 0], A[:, 1]))]

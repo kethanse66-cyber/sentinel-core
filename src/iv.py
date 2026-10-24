@@ -1,21 +1,20 @@
-﻿"""SENTINEL Sec 2.5 - robust implied-volatility inversion.
+﻿"""Implied vol inversion (Black-76 on the parity forward F, discount D = exp(-rT)).
 
-Model: Black-76 on the forward F implied by put-call parity, discount factor D = exp(-rT).
-Every option is inverted through its out-of-the-money counterpart (same IV by parity),
-so the solver only ever sees time value, which is the well-conditioned part of the price.
+Every option is inverted through its OTM counterpart (same IV by parity), so the solver only sees time
+value, which is the well-behaved part of the price.
 
-Solver: vectorised safeguarded Newton. Each element keeps a bracket [lo, hi] that always
-contains the root; a Newton step that leaves the bracket (or has tiny vega) is replaced by a
-geometric bisection. Start point is the Manaster-Koehler inflection point sqrt(2|ln F/K| / T).
+Solver: vectorised Newton with a bracket. Each element keeps [lo, hi] around the root; if a Newton step
+leaves the bracket or vega is tiny, it does a geometric bisection instead. Starts at the Manaster-Koehler
+point sqrt(2 |ln F/K| / T).
 
-Status codes returned with every IV:
-    0 OK                converged
-    1 BAD_INPUT         NaN, non-positive price/F/K/T/D
-    2 NO_TIME_VALUE     price at or below intrinsic (IV undefined / not resolvable)
-    3 ABOVE_UPPER       price at or above the no-arbitrage upper bound
-    4 NO_CONVERGENCE    iteration limit hit (should never happen; reported, never hidden)
+Status codes:
+    0 OK
+    1 BAD_INPUT        NaN or non-positive price/F/K/T/D
+    2 NO_TIME_VALUE    price at or below intrinsic
+    3 ABOVE_UPPER      price at or above the no-arbitrage upper bound
+    4 NO_CONVERGENCE   hit the iteration limit (shouldn't happen, but it is reported)
 
-Run `python iv.py` for the self-test suite.
+python iv.py runs the self-tests.
 """
 import time
 import numpy as np

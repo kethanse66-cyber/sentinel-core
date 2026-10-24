@@ -1,23 +1,18 @@
-"""SENTINEL Oct 20, step 2: PORTFOLIO risk limits for frozen strategy D.
+"""Portfolio risk limits for frozen D.
 
-Problem (risk_exposure.py): D only limits lots per option, so in a falling market every option's bid gets hit
-and the book piles up one big one-sided position (NIFTY ~4,750 delta units ~ Rs 11 lakh per 1% move).
+D only caps lots per option, so in a falling market every bid gets hit and the book ends up with one big
+one-sided position (NIFTY ~4,750 delta units, about Rs 11 lakh per 1% move, see risk_exposure.py).
 
-Rule tested here (the only change to D is this outer risk layer; D's quoting rules stay frozen):
-  every second, before quoting, compute the portfolio's total delta and vega from current inventory and Greeks.
-  A quote is NOT shown if its fill would take the portfolio beyond the limit:
-     a bid fill on option i changes (Delta, Vega) by (+delta_i, +vega_i); an ask fill by (-delta_i, -vega_i)
-     (a put has negative delta, so a put bid pushes Delta DOWN). The quote is blocked if the change would leave
-     |Delta| > L_delta (or |Vega| > L_vega) AND make it larger than now.
-  Quotes that REDUCE the exposure are always allowed, so the book can work its way back inside the limit.
-All options are now simulated together (a limit couples them). With no limits the joint engine must equal
-robustness_d.run_ds fill for fill on every option - checked on every day.
+The layer: every second, before quoting, compute portfolio delta and vega. A quote is not shown if its fill
+would leave |delta| (or |vega|) above the limit and larger than now. Quotes that reduce the exposure are
+always allowed. D's own rules don't change. All options now run together, since the limit links them;
+with no limit this must match robustness_d.run_ds on every option.
 
-Limits are set as fractions of the median day's peak exposure measured in risk_exposure.csv (development days):
-  none, delta 60%, delta 30%, delta 15%, delta 30% + vega 30%.
-These are risk-appetite settings, not P&L-tuned parameters. Greeks: Black-76 from the 1-minute IV snapshots,
-held for up to 5 minutes; unknown Greek = 0 for that option (cannot be limited) - share reported.
-Output: E:\\sentinel\\reports\\risk_limits_daily.csv, risk_limits.csv
+Limits are fractions of the median day's peak exposure from risk_exposure.csv: none, delta 60%, 30%, 15%,
+and delta 30% + vega 30%. Greeks are Black-76 from the minute snapshots, held up to 5 minutes; an option with
+unknown Greeks can only trade down its own inventory.
+
+Writes reports/risk_limits_daily.csv, risk_limits.csv
 """
 import glob, os, time
 import numpy as np
@@ -48,7 +43,7 @@ def run_port(mid, bb, ba, age, bpx, bqt, apx, aqt, tr_start, tr_px, tr_vol, flat
     """All options at once. Arrays are (m, n) / (m, L, n); tr_start (m, n+1) indexes the shared tr_px/tr_vol.
     dl, vg = delta units and Rs-per-vol-point of ONE lot of each option at each second (0 if unknown).
     known = Greeks valid. With a finite limit, an option with unknown Greeks may only quote the side that
-    REDUCES its own inventory (its exposure cannot be measured, so it may not grow)."""
+    reduces its own inventory (we can't measure its exposure, so it isn't allowed to grow)."""
     m, n = mid.shape
     cap = m * n * 2
     f_i = np.empty(cap, np.int64); f_t = np.empty(cap, np.int64); f_side = np.empty(cap, np.int64)

@@ -1,22 +1,14 @@
-"""SENTINEL red team, step 3: attack T0 and the FROZEN strategy D on days the sniper never saw.
+"""Red team part 3: attack T0 and frozen D on days the sniper was never tuned on.
 
-Snipers come from redteam_sniper.csv (dials set on calibration days only, never changed here):
-  rate-matched   - realistic intensity (fill rate of the real worst windows)
-  damage-matched - strongest grid attacker (target was NOT reached; labelled "max damage")
-  each for the main target and the post-hoc STRESS target.
-Strategies (unchanged since the Oct 16 freeze): T0 = plain quoting; D = pull stale side (|stale_lag| >= Rs 10)
-+ widen 2 ticks when p_stressed >= 0.5. Missing feature -> rule cannot fire (frozen fallback).
-Days evaluated (anti-circularity: none of them was used to set the dials):
-  check - development days after the calibration split (up to Oct 15)
-  test  - every day from Oct 16 that has data and features
-Per day and attacker: net P&L after NSE costs (inventory marked at the last mid), fills, sniper fills,
-+1 s markout per fill (same valid-book rules as steps 1-2). Proportional queue scenario.
-Question answered: does D still cut T0's loss when someone is deliberately picking it off?
-Checks: on EVERY evaluated option, attacker 'none' must equal robustness_d.run_ds fill for fill (T0 and D).
-Markout cohort identical to steps 1-2 (before 15:10, full windows, valid fresh book at t-1 and t+1).
-P&L convention identical to robustness_d: (cash + inventory x last mid) x lot - NSE costs per lot.
-Also reported: paired daily difference D - T0 with a 90% day-bootstrap range, and feature coverage.
-Output: E:\\sentinel\\reports\\redteam_eval_daily.csv, redteam_eval.csv
+Snipers come from redteam_sniper.csv: a rate-matched one (trades as often as the real worst windows) and
+the strongest one on the grid (labelled max damage, since the damage target wasn't reached), each for the
+main target and the stress target.
+Days: the dev days after the calibration split, and every test day from Oct 16.
+Per day and attacker: net P&L after costs, fills, sniper fills and 1 s markout per fill, plus the daily
+D - T0 difference with a 90% day bootstrap.
+With no sniper, every option has to match robustness_d.run_ds exactly (T0 and D).
+
+Writes reports/redteam_eval_daily.csv, redteam_eval.csv
 """
 import glob, os, time
 import numpy as np

@@ -1,18 +1,15 @@
-﻿"""SENTINEL Oct 12 (extra) - the speed test: how much of the loss is just being slow?
+﻿"""Speed test: how much of the loss is just being slow?
 
-Same strategies, same data, same fill rule as replay.py; only the decision LATENCY changes.
-  latency L = the quote that is live during second s was computed from the book at the end of second s - L.
-  L = 1  : what replay.py / queue_model.py do (we react one second late)                      <- baseline
-  L = 2,3,5 : slower
-  L = 0  : ORACLE upper bound - the quote already knows the end-of-second book of the second it is live in.
-           With 1-second snapshots this is "faster than possible" (it even knows moves later in that same
-           second), so read it as the best case, not as an achievable speed.
+Same strategies, data and fill rule as replay.py; only the decision latency L changes. The quote live in
+second s is built from the book at the end of second s - L.
+  L = 1     what replay.py and queue_model.py do (baseline)
+  L = 2,3,5 slower
+  L = 0     oracle: the quote already knows the end of its own second, so this is a best case, not a speed
+            anyone can reach
+Fills are optimistic (first in queue), as in replay.py. Per fill, Rs per lot:
+  total_60s = (mid 60 s after - our price) x side x lot,  net_60s = total_60s - costs
 
-Fills: optimistic (first in the queue at our price), exactly as replay.py, so only speed differs.
-Scored per fill, Rs per lot (+ = good for us):
-  total_60s = (mid 60 s after the fill - our price) * side * lot      (does not depend on any reference mid)
-  net_60s   = total_60s - NSE costs (member, no brokerage; costs.py)
-Output: E:\\sentinel\\reports\\speed_test.csv
+Writes reports/speed_test.csv
 """
 import glob, os, time
 import numpy as np

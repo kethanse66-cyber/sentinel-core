@@ -1,15 +1,14 @@
-﻿"""
-greeks_glft.py - Greeks-aware GLFT reservation pricing (SENTINEL spec Sec 2.2).
+﻿"""Greeks-aware GLFT reservation price.
 
-Penalty on portfolio risk (rupees):  U = 1/2*lam_d*D^2 + 1/2*lam_g*G^2 + 1/2*lam_v*V^2
-Marginal cost of one lot of option i: lam_d*D*d_i + lam_g*G*g_i + lam_v*V*v_i
-Reservation price: R_i = BS_i - lam_d*D*d_i - lam_g*G*g_i - lam_v*V*v_i   (all terms subtracted;
-spec v5 writes +lam_g and +lam_v, which rewards adding risk already held)
+Risk penalty in rupees: U = 1/2 lam_d D^2 + 1/2 lam_g G^2 + 1/2 lam_v V^2
+Marginal cost of one lot of option i: lam_d D d_i + lam_g G g_i + lam_v V v_i
+Reservation price: R_i = BS_i - lam_d D d_i - lam_g G g_i - lam_v V v_i
+(all three terms subtracted; spec v5 had + for gamma and vega, which rewards adding risk you already hold)
 
-Lambdas from ONE risk aversion gamma (1/Rs) and holding horizon tau_h (years):
-    lam_d = gamma * (sigma*S)^2 * tau_h          -> reduces to GLFT q*gamma*sigma^2*(T-t)
-    lam_g = gamma * 0.5 * (sigma*S)^4 * tau_h^2   variance of 1/2*G*dS^2
-    lam_v = gamma * xi^2 * tau_h                  xi = vol of implied vol
+All three lambdas come from one risk aversion gamma (1/Rs) and holding horizon tau_h (years):
+    lam_d = gamma (sigma S)^2 tau_h          same as GLFT's q gamma sigma^2 (T - t)
+    lam_g = gamma 0.5 (sigma S)^4 tau_h^2    variance of 1/2 G dS^2
+    lam_v = gamma xi^2 tau_h                 xi = vol of implied vol
 """
 from dataclasses import dataclass
 import numpy as np

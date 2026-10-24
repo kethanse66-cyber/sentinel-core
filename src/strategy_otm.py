@@ -1,21 +1,15 @@
-﻿"""SENTINEL Oct 15 (extra) - is there a niche where even a slow market maker earns? Far OTM options only.
+﻿"""Is there a niche where even a slow market maker earns? Far OTM options only.
 
-Idea: a cheap far-OTM option has a large tick relative to its price (wide spread in %), and moves little when the
-index jumps (small delta), so a faster trader has little to take from a stale quote. Such an edge would also be too
-small for large firms to bother with. Development days only; nothing here is tuned on test days.
+A cheap far-OTM option has a big tick relative to its price and a small delta, so a fast trader has little
+to take from a stale quote, and the edge would be too small for big firms to care. Dev days only.
 
-Universe gate, checked when each quote is set (per second, features file): quote only while |delta| < D_MAX
-(unknown delta = no quote). A resting quote can still fill in the next second if delta just left the band -
-that is the exposure before a cancel arrives; the share of such fills is reported. Every eligible development day
-gets a row for every setting, with zeros when nothing qualified, so averages and positive-day counts are fair.
-Strategies on that universe: T0 (quote at touch) and the frozen D (stale 10 + stress p>=0.5 +2 ticks).
-PRIMARY (fixed before running): D, D_MAX = 0.15. Rows for 0.10 and 0.25 are shown for context only.
-Costs, two schemes:
-  member  - exchange/STT/stamp/SEBI/GST, no brokerage (a trading member / prop desk)
-  retail  - plus Rs 20 brokerage per executed order + GST, 1 lot per order (what an individual pays)
-CANDIDATE rule (fixed before running), per instrument: PRIMARY net/day > 0 under the stated cost scheme AND
-positive on at least 2/3 of development days. A candidate is then frozen and judged only on Oct 16+ days.
-Output: E:\\sentinel\\reports\\strategy_otm.csv, strategy_otm_daily.csv
+Quote only while |delta| < D_MAX (unknown delta = no quote); a fill can still land the next second after
+delta has left the band, and those are counted. Every day gets a row for every setting, with zeros when
+nothing qualified. T0 and frozen D on that universe, at member and at retail costs.
+Primary setting, fixed in advance: D with D_MAX = 0.15 (0.10 and 0.25 only for context). It becomes a
+candidate only if net/day > 0 and it's positive on 2/3 of dev days; a candidate is then judged on Oct 16+.
+
+Writes reports/strategy_otm.csv, strategy_otm_daily.csv
 """
 import glob, os, time
 import numpy as np

@@ -1,14 +1,11 @@
-"""SENTINEL live shadow - freeze everything the live runner needs into one file: E:\\sentinel\\config\\live_params.json
+"""Write everything the live shadow needs into config/live_params.json.
 
-Run once on the PC (it re-trains nothing new: same Dhan history, same TRAIN_END, same random_state as regime_hmm.py,
-so the HMM is the one D was frozen with). Copy the JSON to EC2 next to shadow_live.py.
-Contents per instrument:
-  hmm          startprob, transmat, means, diagonal variances, stressed state, the TRAINING rank tables
-               (sorted absret and rv_5m), and which instrument's history it came from
-  risk         frozen Oct 20 limits: delta 30% / vega 30% of the median day's peak exposure (risk_exposure.csv)
-  loss_limit   1.5 x median daily loss of D + risk layer (risk_limits_daily.csv), as in controls.py
-  constants    lot, tick, QMAX, MAX_QUOTE_AGE_S, FLATTEN_FROM, D's rule constants, cost rates, Kite limits
-Self-check: the exported HMM's log-likelihoods must equal hmmlearn's on the training sample.
+Nothing new is trained: same Dhan history, TRAIN_END and seed as regime_hmm.py, so it is the same HMM
+D was frozen with. Per instrument: the HMM (start probs, transitions, means, variances, which state is
+stressed, the training rank tables), the Oct 20 delta/vega limits, the loss limit (as controls.py),
+plus the constants (lot, tick, QMAX, ages, flatten time, D's thresholds, costs, Kite limits).
+Checks that the exported HMM gives the same log-likelihoods as hmmlearn.
+Copy the json to the server next to shadow_live.py.
 """
 import json, os
 import numpy as np

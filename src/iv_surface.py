@@ -1,23 +1,20 @@
-﻿"""SENTINEL Sec 2.5 - SVI implied-volatility surface with no-arbitrage checks.
+﻿"""SVI vol surface per minute snapshot, with no-arbitrage checks.
 
-For every 1-minute snapshot and expiry (input: build_iv.py output):
-  1. Fit raw SVI to total variance w(k) = a + b(rho(k-m) + sqrt((k-m)^2 + s^2)), k = ln(K/F),
-     on fresh OTM mid IVs. Residuals are in units of the half bid-ask spread in vol, so |r| <= 1
-     means the fit sits inside the market; soft-L1 loss keeps one bad quote from bending the smile.
-     Hard constraints: b >= 0, |rho| < 1, s > 0, min variance a + b s sqrt(1-rho^2) >= 0,
-     Roger Lee wing bound b(1 + |rho|) <= 2.
-  2. Butterfly check: Gatheral's density g(k) >= 0 on a grid over the quoted range.
-     If violated, refit with g violations added as penalty residuals.
-  3. Calendar check: total variance non-decreasing in T at every k (only when >= 2 expiries are quoted).
-  4. Fallback when strikes are thin (< 5 points), the fit fails, or arbitrage survives the penalty:
-     reuse the last good fit for that expiry (<= 15 min old) with only the level `a` re-fitted.
-     Otherwise the snapshot is marked no_fit; nothing is silently invented.
+For each snapshot and expiry (from build_iv.py):
+  1. fit raw SVI, w(k) = a + b(rho(k - m) + sqrt((k - m)^2 + s^2)), k = ln(K/F), to fresh OTM mid IVs.
+     Residuals are scaled by the half spread in vol, so |r| <= 1 means inside the market; soft-L1 loss so
+     one bad quote can't bend the smile. Constraints: b >= 0, |rho| < 1, s > 0, min variance >= 0,
+     Lee wing bound b(1 + |rho|) <= 2
+  2. butterfly: Gatheral's g(k) >= 0 on the quoted range, otherwise refit with a penalty
+  3. calendar: total variance non-decreasing in T (only when two expiries are quoted)
+  4. if strikes are thin, the fit fails or arbitrage is left: reuse the last good fit (<= 15 min old)
+     with only the level a refitted, otherwise mark the snapshot no_fit
 
-Output: C:\\quant-data\\sentinel\\iv_surface\\<inst>\\date=YYYY-MM-DD\\svi.parquet
-        E:\\sentinel\\reports\\iv_surface_diagnostics.csv, iv_smiles_<inst>.png
+    python iv_surface.py            fit missing days
+    python iv_surface.py --force    refit everything
 
-Usage:  python iv_surface.py            # fit missing days
-        python iv_surface.py --force    # refit everything
+Writes C:/quant-data/sentinel/iv_surface/<inst>/date=YYYY-MM-DD/svi.parquet,
+reports/iv_surface_diagnostics.csv, iv_smiles_<inst>.png
 """
 import glob, os, sys
 import numpy as np

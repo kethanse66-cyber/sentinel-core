@@ -1,16 +1,15 @@
-"""SENTINEL Oct 20, step 1: how big do the PORTFOLIO Greeks of frozen strategy D get, with no portfolio limits?
+"""How big do frozen D's portfolio Greeks get with no portfolio limit?
 
-Today D only limits lots per option (QMAX = 5). This measures what that adds up to across all quoted options.
-For every development day: replay frozen D (proportional queue, no sniper) on every option, take its inventory
-each minute, and combine with that minute's Black-76 Greeks (from the iv.parquet snapshots, iv_mid):
-  delta_units = sum q x lot x dPrice/dF           (index units; Rs per 1-point index move)
-  delta_1pct  = delta_units x F x 1%              (Rs P&L if the index moves 1%)
-  gamma_1pct  = 0.5 x sum q x lot x Gamma x (F x 1%)^2   (extra Rs from a 1% move through gamma)
-  vega_1pt    = sum q x lot x Vega / 100          (Rs P&L if implied vol rises 1 vol point)
-  strikes     = number of options with open inventory
-Per day: max and 95th percentile of |exposure| over the minutes; across days: the distribution.
-These numbers are what the limits in risk.py will be set against. Nothing in D is changed.
-Output: E:\\sentinel\\reports\\risk_exposure_minutes.csv (every minute), risk_exposure.csv (per day)
+D caps lots per option (QMAX = 5); this adds it up across all options. For each dev day, replay D,
+take inventory each minute and combine with that minute's Black-76 Greeks:
+  delta_units  sum q x lot x dP/dF         (Rs per 1-point index move)
+  delta_1pct   delta_units x F x 1%
+  gamma_1pct   0.5 x sum q x lot x Gamma x (F x 1%)^2
+  vega_1pt     sum q x lot x Vega / 100    (Rs per vol point)
+  strikes      options with open inventory
+Per day: max and 95th percentile of each. The limits in risk.py are set from these.
+
+Writes reports/risk_exposure_minutes.csv, risk_exposure.csv
 """
 import glob, os, time
 import numpy as np

@@ -1,21 +1,14 @@
-"""SENTINEL Oct 23: expiry-day study - is adverse selection worse on expiry day, and at which hour?
+"""Is adverse selection worse on expiry day, and at what time of day?
 
-NIFTY options expire weekly on Tuesday; BANKNIFTY monthly (last Tuesday). On expiry day (0 days to expiry,
-"0DTE") option prices react hardest to index moves (high gamma), so stale quotes should be picked off more.
+NIFTY expires weekly on Tuesday, BANKNIFTY on the last Tuesday of the month. On expiry day gamma is
+high, so stale quotes should get picked off more.
 
-For every development day, replay two strategies on all options together (proportional queue):
-  T0        - join the best bid/ask (baseline)
-  D+R       - frozen D toxicity rules + frozen Oct 20 portfolio risk layer (the official strategy)
-Each fill is tagged with
-  dte    - the option's days to expiry on that day: 0 (expiry day), 1, 2-3, 4+
-  bucket - the half hour of the fill (09:20, 09:30-10:00, ..., 15:00-15:10)
-and scored per lot: spread earned, NSE cost, +1 s and +60 s markout (valid fresh book before and after,
-fills before 15:10 only - same cohort as the red team and the ablation).
-Outputs:
-  expiry_profile.csv  - per inst x strategy x dte x half hour: fills, spread, cost, markouts, net per fill
-  expiry_days.csv     - per day and dte group: net P&L, fills (inventory marked at the last mid)
-  expiry_profile.png  - hero figure 5: 1 s markout per fill by half hour, expiry day vs other days
-The comparison 0DTE vs others uses a day-block bootstrap; the number of expiry days is small and is printed.
+Replays T0 and D + risk layer on the development days (all options together, proportional queue).
+Each fill gets its days to expiry (0, 1, 2-3, 4+) and its half hour, and is scored per lot: spread,
+cost, 1 s and 60 s markout (fresh book before and after, fills before 15:10).
+Expiry vs other days uses a day bootstrap; there are only a few expiry days, and the count is printed.
+
+Writes reports/expiry_profile.csv, expiry_days.csv, expiry_profile.png
 """
 import glob, os, time
 import numpy as np

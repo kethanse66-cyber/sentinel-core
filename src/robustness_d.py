@@ -1,17 +1,12 @@
-﻿"""SENTINEL Oct 15 (extra) - is strategy D's improvement real under EVERY queue assumption, and when do fills go bad?
+﻿"""Does D's improvement survive every queue assumption, and how fast do fills go bad?
 
-Reviewers' strongest critique: "the back-of-queue model does most of the work - trust relative rankings, not the
-rupee levels". MBP-5 cannot show where our order sits in the line, so queue_model.py brackets it with scenarios
-for who cancels in front of us:
-  optimistic   - every cancellation is in front of us (we move up fastest)
-  proportional - cancellations spread evenly (the scenario used everywhere so far)
-  pessimistic  - every cancellation is behind us (we move up slowest)
-Test 1: run T0 and the FROZEN D (stale 10, stress p>=0.5 +2 ticks) under all three. D's improvement is robust only
-        if it holds in all three, on most days. Nothing is re-chosen here.
-Test 2: markout curve - spread captured, then the price move against us 1 / 5 / 30 / 60 s after the fill, per fill,
-        for T0 and D. Shows HOW FAST adverse selection arrives (and answers "which markout horizon?").
-Checks: with no rules, this engine must equal queue_model.run_book_q (T0) fill for fill in all three scenarios.
-Output: E:\\sentinel\\reports\\robustness_d.csv, robustness_d_markout.csv
+MBP-5 doesn't show where our order sits in the queue, so queue_model.py brackets it by who cancels:
+optimistic (all cancels in front of us), proportional, pessimistic (all behind us).
+  1. T0 and frozen D under all three; the improvement only counts if it holds in all three on most days.
+  2. Markout curve for T0 and D: spread captured, then the move against us 1/5/30/60 s after the fill.
+With no rules this must match queue_model.run_book_q fill for fill in all three scenarios.
+
+Writes reports/robustness_d.csv, robustness_d_markout.csv
 """
 import glob, os, time
 import numpy as np
@@ -167,7 +162,7 @@ def main():
                 for sname, sc in SCEN.items():
                     for strat, (pb, pa, wd) in rules.items():
                         ft, fs, fp, q, cash = run_ds(*args, pb, pa, wd, sc)
-                        if strat == "T0":                                # equivalence with queue_model, EVERY option
+                        if strat == "T0":                                # must match queue_model on every option
                             x = run_book_q(a["mid"], a["bb"], a["ba"], a["age"], a["bpx"], a["bqt"], a["apx"], a["aqt"],
                                            a["tr_start"], a["tr_px"], a["tr_vol"], flat_from, 1, 0, 0.0, 0.0, lot, QMAX,
                                            TICK, 0.01, MAX_QUOTE_AGE_S, sc)

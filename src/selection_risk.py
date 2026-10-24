@@ -1,16 +1,13 @@
-﻿"""SENTINEL Oct 15 - selection risk: did choosing the best of 20 strategy-D settings fool us?
+﻿"""Did picking the best of 20 D settings fool us?
 
-Input: E:\\sentinel\\reports\\strategy_d_daily.csv (one row per instrument, day, setting; strategy_d.py). No re-simulation.
-Three checks, per instrument (all on development days, nothing re-fitted):
-  1. PBO by CSCV (Bailey, Borwein, Lopez de Prado, Zhu 2017): cut the days into S blocks; for every way of choosing
-     half the blocks as "in-sample", pick the best setting in-sample and look at its RANK in the other half.
-     PBO = share of splits where the in-sample winner falls in the bottom half out of sample.
-     PBO near 0 = the choice is robust; near 0.5 or above = the "best" setting was luck.
-  2. Deflated Sharpe of the IMPROVEMENT over T0 (D's daily P&L minus T0's daily P&L): is the gain still significant
-     after allowing for having tried 19 non-T0 settings? (Bailey & Lopez de Prado 2014). D itself still loses money,
-     so we test the improvement, not D's own Sharpe.
-  3. Rank stability: Spearman correlation of the 20 settings' ranking in the first vs second half of the days.
-Output: E:\\sentinel\\reports\\selection_risk.csv
+Reads strategy_d_daily.csv, nothing is re-simulated. Per instrument, dev days only:
+  1. PBO by CSCV (Bailey, Borwein, Lopez de Prado, Zhu 2017): split days into blocks, pick the best setting
+     on half of them and see where it ranks on the other half. Near 0 is good, 0.5 or more means luck.
+  2. Deflated Sharpe of D's daily improvement over T0, allowing for the 19 other settings tried
+     (Bailey & Lopez de Prado 2014). D itself loses money, so the improvement is what gets tested.
+  3. Spearman rank correlation of the 20 settings, first half of the days vs second half.
+
+Writes reports/selection_risk.csv
 """
 import itertools, os
 import numpy as np

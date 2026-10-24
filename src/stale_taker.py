@@ -1,19 +1,14 @@
-﻿"""SENTINEL Oct 13 (extra) - flip sides: can WE be the fast trader who takes stale option quotes?
+﻿"""Flip sides: can we be the fast trader who takes stale option quotes?
 
-As a market maker we lose ~Rs 22 per fill to traders who hit our stale quotes. Test the other side:
-  signal (end of second t) : the option's quote has not caught up with the index yet
-                             |stale_lag| x lot >= Rs 20  (stale_lag = delta x index move since the option's mid
-                             last changed; > 0 = option too cheap -> BUY, < 0 = too expensive -> SELL)
-  entry (second t + L)     : cross the spread at the REAL best price of that second - buy at the ask, sell at the bid.
-                             L = 1 or 2 s = our real reaction time (feed ~0.25 s + decide + send).
-  exit  (H seconds later)  : cross the spread again (sell at the bid / buy at the ask), H = 5, 30, 60, 300 s
-  one trade per option per COOLDOWN_S seconds, 1 lot, entries 09:20-15:10, development days only.
-Scored per trade, Rs per lot:
-  fair_move   = (mid at exit - mid at entry) x direction x lot      the edge before paying any spread
-  net_member  = (exit price - entry price) x direction x lot - NSE costs, member (no brokerage)
-  net_retail  = same with retail brokerage (Rs 20 per order + GST)   <- what you would actually pay
-Not modelled: size available at the best price (1 lot is small), queue/price changes inside the second.
-Output: E:\\sentinel\\reports\\stale_taker.csv (summary), stale_taker_trades.parquet (every trade)
+As a market maker we lose ~Rs 22 a fill to people hitting stale quotes. Here we try to be them:
+  signal  |stale_lag| x lot >= Rs 20 at the end of second t (> 0: option too cheap, buy; < 0: sell)
+  entry   cross the spread at second t + L (L = 1 or 2 s, our real reaction time)
+  exit    cross again H = 5, 30, 60 or 300 s later
+One trade per option per cooldown, 1 lot, entries 09:20-15:10, dev days only. Per trade: the mid move
+before paying any spread, net at member costs, and net at retail brokerage (what you'd actually pay).
+Size at the best price and moves inside the second aren't modelled.
+
+Writes reports/stale_taker.csv, stale_taker_trades.parquet
 """
 import glob, os, time
 import numpy as np
@@ -141,7 +136,7 @@ def main():
     hdr = (f"{'':34s} {'trades/d':>8s} {'signal':>7s} {'left':>7s} {'fair':>8s} {'spread':>8s} {'net mem':>8s} {'net ret':>8s} {'ret/day':>10s} "
            f"{'+days':>6s} {'moved':>7s}")
     for inst, gi in T.groupby("inst"):
-        alldays = sorted(eligible[inst]); nd = len(alldays)                # ALL tested days, incl. days with no trade
+        alldays = sorted(eligible[inst]); nd = len(alldays)                # all tested days, including days with no trade
         print(f"\n===== {inst.upper()}: {nd} development days, Rs per lot per trade =====")
         print("trades/d = per day for THIS delay/hold setting | signal = Rs behind at the signal | left = Rs still behind "
               "when we arrive")

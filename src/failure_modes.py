@@ -1,32 +1,18 @@
-"""SENTINEL failure modes - where does the FROZEN strategy D still lose, and did its defences fire?
+"""Where does frozen D still lose money, and were its rules switched on at the time?
 
-For every logged day (development <= Oct 15, test from Oct 16 - reported separately), replay D exactly as
-shadow_daily.py does (frozen rules, proportional queue, member costs). Then:
-  1. Score every fill: (mid 60 s later - fill price) x side x lot - costs  (= spread + 60 s markout - costs, Rs).
-     Fills with no mid exactly 60 s later (end of day) are excluded and counted, never marked earlier.
-  2. Add up fills per clock minute (whole instrument, all options) -> minute P&L.
-  3. Worst 5% of minutes that had fills, per instrument and period = the failure minutes.
-  4. Compare failure minutes with all other minutes:
-       when      - time-of-day bucket (open 09:20-09:45, morning, midday, after 14:00, flatten 15:10+)
-       what      - index move in that minute (|sum of 1 s log returns|, bp), fills per minute, one-sidedness
-                   (|buys - sells| / fills: 1 = every fill on the same side = a sweep)
-       defences  - share of the minute with the stress widening on; signal coverage (option-seconds with a known
-                   stale_lag); pull share among KNOWN option-seconds (unknown cannot pull)
-  Index move uses spot_ret_1s, already in bp (toxicity_features: log return x 1e4); minutes with missing 1 s
-  returns are reported (index_ret_coverage), and the jump threshold uses minutes with >= 90% coverage only.
-  5. For every LOSING fill inside a failure minute, why D did not stop it:
-       signal unknown      - stale_lag was missing when the quote was set (index or book too old, no delta)
-       rule silent         - stale_lag known but under Rs 10 per lot, so no pull
-       rule said safe      - stale_lag (>= Rs 10) said OUR side was the safe one: we bought while it said 'option
-                             should rise' (so only the ask was pulled), or sold while it said 'should fall'
-       SHOULD HAVE PULLED  - stale_lag (>= Rs 10) said our side was the threatened one, yet we filled: must be 0;
-                             any count is a timing / implementation mismatch to investigate
-     and whether the stress widening was on, and whether the minute was an index jump (top 5% |move|).
-Nothing here changes D; it only describes it. Test-day numbers are the honest ones.
-The pull / widen arrays are built exactly as shadow_daily.py builds frozen D (unknown signal -> no pull / no
-widening), and the decision second is ft - 1 because run_d records a fill at s = t + 1 for a quote set at t.
-'Worst 5%' is a descriptive selection of failure clusters (minutes are not independent), not a statistical test.
-Output: E:\\sentinel\\reports\\failure_minutes.csv, failure_modes.csv, failure_why.csv, failure_mismatch.csv
+Replays D on every logged day the same way shadow_daily.py does (dev and test days kept apart).
+Each fill is scored as (mid 60 s later - fill price) x side x lot - costs; fills near the close with no
+mid 60 s later are dropped and counted. Fills are summed per minute, and the worst 5% of minutes with
+fills are compared with the rest:
+  - time of day
+  - index move in that minute (bp, from spot_ret_1s), fills per minute, how one-sided the fills were
+  - how much of the minute the widening was on, signal coverage, and the pull rate where the signal was known
+For each losing fill in those minutes it records why D let it through:
+  signal unknown / stale lag under Rs 10 / stale lag said our side was safe /
+  should have pulled (this one must be 0, otherwise the replay and the rule disagree)
+
+This only describes D, it changes nothing. The worst-minute pick is descriptive, not a test.
+Writes reports/failure_minutes.csv, failure_modes.csv, failure_why.csv, failure_mismatch.csv
 """
 import glob, os, time
 import numpy as np
@@ -204,7 +190,7 @@ def main():
         for (reason, wid, jmp), h in w.groupby(["reason", "widened", "index_jump"]):
             whys.append({"inst": inst, "period": period, "reason": reason, "widen_on": wid, "index_jump": jmp,
                          "losing_fills": len(h), "loss": h["pnl"].sum(), "loss_share": h["pnl"].sum() / w["pnl"].sum()})
-    # mismatch audit: every fill on a side the frozen rule should have pulled at its decision second (must be none)
+    # fills on a side the rule should have pulled at the decision second - should be none
     os.makedirs(REPORTS, exist_ok=True)
     lg = Fl["lag"].values
     bad = Fl[np.isfinite(lg) & (np.abs(lg) >= STALE_RS) & (np.sign(lg) != Fl["side"].values)]

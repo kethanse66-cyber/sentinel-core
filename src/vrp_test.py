@@ -1,25 +1,17 @@
-﻿"""SENTINEL - the slow game: do NIFTY / BANKNIFTY options charge more for movement than the index then delivers?
+﻿"""Do NIFTY / BANKNIFTY options charge more for movement than the index then delivers?
 
-Idea (volatility risk premium): an option price contains a guess of future movement, the implied volatility (IV).
-If IV is usually ABOVE the movement that then happens (realized volatility, RV), a seller of options who hedges
-away the direction (delta hedge) earns the gap. Edge lasts hours/days, so speed does not matter.
+If implied vol is usually above the vol that follows, someone who sells options and delta-hedges earns the
+difference, and speed doesn't matter. Once a day on a year of Dhan minutes:
+  sell 1 lot ATM straddle at ENTRY_TIME, delta-hedge with futures, buy back at ENTRY_TIME next day
+  P&L ~ 1/2 Gamma S^2 (IV^2 dt - realised variance) per unit, with realised variance from the index moves
+  between hedges (every HEDGE_EVERY_MIN minutes, including the overnight gap) and Gamma S^2 from the
+  ATM straddle approximation
+  costs: 4 option fills at retail rates plus half a spread each, and futures hedging at FUT_COST_RATE
+This is a theoretical check, not a backtest: the Dhan files are a rolling ATM series, so the exact contracts
+aren't there the next day. Gamma is held fixed over the day and vega P&L is ignored.
+Also: split by IV vs the past 5 days' RV (both known at entry), and first half vs second half of the year.
 
-Test, once per trading day, 1-year Dhan minute data (ATM call + ATM put, same strike):
-  entry   ENTRY_TIME on day d     : sell 1 lot ATM straddle (call + put), delta-hedge with futures
-  exit    ENTRY_TIME next day     : buy it back (one-day hold, so every day is one independent-ish test)
-  P&L of a delta-hedged option ~ 1/2 * Gamma * S^2 * (IV^2 * dt - realized variance)        (Rs per unit)
-     IV^2 * dt   = the movement we were paid for   (dt = calendar days held / 365, IV at entry)
-     realized    = sum of squared log index moves between hedges (every HEDGE_EVERY_MIN min, incl. the overnight gap)
-     Gamma*S^2   = 0.637 * S^2 / straddle price    (ATM: straddle = 0.798*S*IV*sqrt(T), gamma = 0.399/(S*IV*sqrt(T)) each)
-  costs: 4 option fills (sell C+P, buy back C+P) with costs.py retail charges + HALF_SPREAD_TICKS per fill,
-         futures hedging = turnover x FUT_COST_RATE (STT + exchange + stamp + half spread; ASSUMPTION, see below).
-THIS IS A THEORETICAL VARIANCE-PREMIUM DIAGNOSTIC, NOT A REALISED TRADING RESULT. A real backtest needs the same
-contracts at entry and exit (contract-level data with expiry); the Dhan files here are a rolling ATM series.
-Approximations (state them in any write-up): gamma held fixed over the day; IV unchanged at exit (vega P&L ignored -
-it averages out over many days but adds noise); lot size = today's for all days; days to expiry inferred from price.
-Signal check (no fitting): split days by IV / past-5-day RV, both known at entry - is the premium bigger when IV is
-rich vs recent movement? Also first half vs second half of the year (is it stable?).
-Output: E:\\sentinel\\reports\\vrp_test.csv (summary), vrp_days.csv (one row per day)
+Writes reports/vrp_test.csv, vrp_days.csv
 """
 import os
 import numpy as np
@@ -31,7 +23,7 @@ DHAN = os.path.join(BASE, "dhan")
 ENTRY_TIME = "15:15"
 HEDGE_EVERY_MIN = 15
 HALF_SPREAD_TICKS = 1            # pay 1 tick (Rs 0.05/unit) vs mid on each option fill
-FUT_COST_RATE = 0.0004           # ASSUMPTION: Rs cost per Rs of futures turnover (STT on sells ~0.05%/2 avg + exch +
+FUT_COST_RATE = 0.0004           # assumption: Rs cost per Rs of futures turnover (STT on sells ~0.05%/2 avg + exch +
                                  # stamp + ~0.5 pt half spread). Verify STT against the current NSE circular.
 MIN_T_DAYS = 1.0                 # skip entries on the option's expiry day (gamma explodes, approximation fails)
 YEAR_DAYS = 365.0
@@ -91,7 +83,7 @@ def day_rows(m, inst):
         gamma = 0.637 / straddle                                           # straddle gamma per unit
         fut_turnover = (gamma * np.abs(np.diff(hedge.values)) * hedge.values[1:]).sum()   # Rs per unit of straddle
         # the Dhan files are a rolling ATM series, so the exact contracts sold are not in the file the next day.
-        # Costs are charged on the ENTRY premiums for both legs (exit premium ~ same minus one day of theta).
+        # Costs are charged on the entry premiums for both legs (exit premium ~ same minus one day of theta).
         opt_px = np.array([a["px_c"], a["px_p"], a["px_c"], a["px_p"]])
         sides = np.array([-1, -1, 1, 1])
         opt_cost = fill_costs(opt_px, sides, lot, "retail")["total"].sum() + 4 * HALF_SPREAD_TICKS * TICK * lot
@@ -104,7 +96,7 @@ def day_rows(m, inst):
     if D.empty:
         return D
     D["net_rs"] = D["gross_rs"] - D["opt_cost_rs"] - D["hedge_cost_rs"]
-    # annualised (calendar) realized vol of the PREVIOUS 5 holds - known at entry, no look-ahead
+    # annualised (calendar) realized vol of the previous 5 holds - known at entry, no look-ahead
     D["rv_past5"] = np.sqrt(D["real_var"].shift(1).rolling(5).sum() / D["held_days"].shift(1).rolling(5).sum() * YEAR_DAYS) * 100
     D["iv_over_rv5"] = D["iv"] / D["rv_past5"]
     D["rv_ann"] = np.sqrt(D["real_var"] / (D["held_days"] / YEAR_DAYS)) * 100

@@ -1,19 +1,15 @@
-﻿"""SENTINEL Oct 15 - toxicity-gated layering: strategy D-L vs strategy D (development days only).
+﻿"""Layering: D-L vs D, dev days only.
 
-D   = the Oct 14 winner: quote at the touch, pull the stale side when >= Rs 10/lot behind the index,
-      2 ticks wider when p(stressed) >= 0.5. (Fixed - nothing re-chosen here.)
-D-L = ONE book with two 1-lot orders per side and ONE shared inventory / cash ledger:
-        layer 1 = exactly D's order
-        layer 2 = an extra order DEPTH ticks behind the touch, only while toxicity is LOW:
-                  |stale lag| < Rs 10/lot AND p(stressed) < 0.5, both features known (same thresholds as D)
-      Inventory limit QMAX is PER OPTION (as for T0 and D in every earlier script), shared by the two layers;
-      there is no portfolio-wide limit across options. Layer 2 quotes a side only if there is room for BOTH orders on that side to fill
-      (|q| + 2 <= QMAX). After FLATTEN_FROM only inventory-reducing layer-1 orders remain (layer 2 off).
-DEPTH in {1, 2} ticks - two variants, fixed before running. Both are reported; neither is chosen on these days.
-Checks built in: with layer 2 switched off, the D-L engine must reproduce D (run_d) fill for fill on every option,
-and D's daily P&L must match strategy_d_daily.csv from Oct 14.
-Same idealisation as D: pulls are instant. Scored after NSE costs (member), marked at the last mid.
-Output: E:\\sentinel\\reports\\strategy_dl.csv, strategy_dl_daily.csv
+D-L is one book with two 1-lot orders per side and one shared inventory:
+  layer 1  exactly D's order
+  layer 2  an extra order DEPTH ticks behind the touch, only while both signals say it's calm
+           (|stale lag| < Rs 10/lot and p_stressed < 0.5, both known)
+QMAX is per option and shared by both layers; layer 2 only quotes a side if both orders there could fill
+(|q| + 2 <= QMAX). After the flatten time only layer-1 reducing orders are left.
+DEPTH = 1 and 2 ticks, both reported, neither picked here. Pulls are instant, as in D.
+With layer 2 off this must reproduce run_d exactly, and D's daily P&L must match strategy_d_daily.csv.
+
+Writes reports/strategy_dl.csv, strategy_dl_daily.csv
 """
 import glob, os, time
 import numpy as np

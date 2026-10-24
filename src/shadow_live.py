@@ -1,23 +1,19 @@
-"""SENTINEL live shadow mode - frozen strategy D + frozen risk layer + ops brakes, quoting the LIVE Kite feed.
+"""Live shadow: frozen D + risk layer + brakes, running on the live Kite feed.
 
-No orders are ever sent. Every second the shadow decides the quotes it WOULD show, and the next second's live
-trades and book decide whether they WOULD have filled (same queue model as the backtest). Fills, brakes and a
-hash-chained event log are written as the day runs; a report is written at 15:25.
+It never sends orders. Each second it decides the quotes it would show, and the next second's trades and
+book decide whether they would have filled (same queue model as the backtest). Fills, brake events and a
+hashed event log are written during the day, and a report at 15:25.
 
-The book is rebuilt from ticks exactly as the backtest loader builds it (queue_model.day_arrays): per second, the
-last valid value of each of the 5 levels, carried forward; book age = seconds since the last valid update; trades
-= increases in volume_traded at the tick's last price, stamped with the arrival second. Signals: live_features.py.
-Quoting: live_engine.Engine (== controls.run_ctl, see test_live_engine.py).
-Brakes in shadow: loss limit + flatten and dead-man ON; Kite order limits COUNTED, not enforced (the strategy is
-known to need ~830k actions/day vs 5,000 allowed - enforcing would stop it in the first minutes; the count is
-reported every minute and in the daily report).
+The book is rebuilt from ticks the same way queue_model.day_arrays does it. Signals come from
+live_features.py, quoting from live_engine.Engine (same as controls.run_ctl). The loss limit, flatten and
+dead-man are on; Kite's order limits are only counted, since the strategy needs ~830k actions a day and
+enforcing 5,000 would stop it in the first minutes.
 
-Usage on EC2 (after the loggers are running and logged in, before 09:15) - ONE process, ONE WebSocket, both
-instruments (Kite allows 3 WebSockets per API key; the two loggers use 2):
+On the server, after the loggers are up (one process, one WebSocket for both indices):
     ~/run_shadow.sh
-Offline check (PC or EC2): replay a logged day through the SAME code, then compare with the backtest:
-    python shadow_live.py --inst nifty --offline C:\\quant-data\\sentinel\\clean\\date=2026-10-15 --tokenmap C:\\quant-data\\sentinel\\clean\\token_map.parquet
-Output: shadow_out/<inst>/<date>/ fills.csv, minutes.csv, events.csv, report.json, mids.npz
+Offline replay of a logged day through the same code:
+    python shadow_live.py --inst nifty --offline <clean day dir> --tokenmap <token_map.parquet>
+Writes shadow_out/<inst>/<date>/: fills.csv, minutes.csv, events.csv, report.json, mids.npz
 """
 import argparse, datetime as dt, hashlib, json, math, os, queue, sys, time
 import numpy as np
@@ -138,12 +134,12 @@ class Shadow:
         if i is None:
             return
         if self.prev_vol[i] is not None and vol is not None and vol < self.prev_vol[i]:
-            self.stats["volume_resets"] += 1                   # cumulative volume went DOWN: no trade inferred
+            self.stats["volume_resets"] += 1                   # cumulative volume went down: no trade
         if self.prev_vol[i] is not None and vol is not None and vol - self.prev_vol[i] > 0 and lp and lp > 0:
             self.trades_cur[i].append((float(lp), float(vol - self.prev_vol[i])))
         if vol is not None:
             self.prev_vol[i] = vol
-        self.raw_q[i] = (bp[0], ap[0], recv_sod)               # build_iv snapshots use the LAST RAW quote
+        self.raw_q[i] = (bp[0], ap[0], recv_sod)               # build_iv snapshots use the last raw quote
         if bp[0] > 0 and ap[0] > bp[0]:                       # valid book update
             b = self.buf[i]
             for j in range(L):
@@ -239,7 +235,7 @@ class Shadow:
         if iv is None or F is None:
             return
         # risk.second_greeks: own-leg IV and F carried forward at most 5 snapshot rows, Greeks recomputed with the
-        # CURRENT T; then each value is held for at most 300 s at the second level
+        # current T; then each value is held for at most 300 s at the second level
         good_iv = np.isfinite(iv) & (iv > 0)
         self.iv_c = np.where(good_iv, iv, self.iv_c); self.iv_n = np.where(good_iv, 0, self.iv_n + 1)
         iv = np.where(self.iv_n <= 5, self.iv_c, np.nan)
@@ -266,7 +262,7 @@ class Shadow:
         self.n_ev_logged = len(e.events)
 
     def marks(self):
-        """Inventory valued at each option's last mid INSIDE the grid (up to 15:25), exactly like the backtest."""
+        """Inventory valued at each option's last mid up to 15:25, same as the backtest."""
         last_t = self.cur - 1 - self.g0 if self.cur is not None else -1
         last_t = min(max(last_t, 0), self.n - 1)
         out = np.zeros(self.m)
@@ -362,10 +358,9 @@ def run_offline(sh, day_dir, regime_dir=None):
 
 
 def run_live(shadows, api_key, access_token):
-    """ONE Kite WebSocket for all instruments (Kite allows 3 per API key; the two loggers already use 2).
-    Ticks are stamped on arrival; the loop drains ALL queued ticks before closing a second, so a second is only
-    finalised after every tick that arrived in it has been applied. KiteTicker reconnects by itself; on_connect
-    resubscribes each time. Incidents, queue depth and processing lag go into the report."""
+    """One Kite WebSocket for all instruments (Kite allows 3 per key and the loggers use 2).
+    Ticks are stamped on arrival and the queue is drained before a second is closed. KiteTicker reconnects
+    on its own and on_connect resubscribes. Disconnects, queue depth and lag go into the report."""
     from kiteconnect import KiteTicker
     q = queue.Queue(maxsize=200000)
     kws = KiteTicker(api_key, access_token)
@@ -442,7 +437,7 @@ def run_live(shadows, api_key, access_token):
                       f"| queue max {feed['max_queue']} lag max {feed['max_lag_s']:.2f}s", flush=True)
             if u_now >= end:
                 break
-    except BaseException as ex:                                 # Ctrl+C or a crash: still write an honest report
+    except BaseException as ex:                                 # Ctrl+C or a crash: still write the report
         status = f"INCOMPLETE ({type(ex).__name__}: {ex})"
         print(ist_now()[11:], "stopping:", status, flush=True)
     finally:

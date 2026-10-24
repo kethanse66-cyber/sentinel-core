@@ -1,17 +1,15 @@
-"""SENTINEL live shadow - strategy D's two signals computed online, second by second, with no look-ahead.
+"""D's two signals computed live, second by second, with no look-ahead.
 
-Same definitions as the batch pipeline (toxicity_features.py, build_iv.py, regime_hmm.py), rebuilt to run on a
-live feed:
-  stale_lag   = delta x (index price now - index price when this option's mid last changed)       Rs per unit
-                unknown (no pull) when the index tick is older than 5 s or the option's book is older than 10 s
-  delta       = Black-76 spot delta from the latest 1-minute IV snapshot (mid IV, forward from put-call parity on
-                the 3 strikes nearest spot with fresh quotes, D = exp(-rT), expiry 15:30); an IV gap is filled from
-                the same strike's other leg, else the option's previous IV
-  p_stressed  = forward-filtered probability of the 'stressed' state of the frozen, Dhan-trained 2-state HMM,
-                on 1-minute index bars: |1-min log return| and std of the last 5 returns (bp), rank-normal
-                transformed with the TRAINING sample; each second uses the latest minute at or before it
-Frozen rules (strategy D): pull bid if stale_lag x lot <= -10, pull ask if >= +10; widen 2 ticks if p_stressed >= 0.5.
-Parameters (HMM, rank tables) come from live_params.json written by export_live_params.py on the PC.
+Same definitions as the batch scripts (toxicity_features.py, build_iv.py, regime_hmm.py):
+  stale_lag   delta x (index now - index when this option's mid last changed), Rs per unit.
+              Unknown when the index tick is over 5 s old or the option's book is over 10 s old.
+  delta       Black-76 spot delta from the latest 1-minute IV snapshot (mid IV, parity forward from the
+              3 strikes nearest spot, expiry 15:30). A missing IV is taken from the same strike's other
+              leg, otherwise the previous IV.
+  p_stressed  forward-filtered probability of the stressed state of the frozen 2-state HMM on 1-minute
+              index bars (|return| and 5-bar std, rank-normal with the training sample).
+Rules: pull bid if stale_lag x lot <= -10, pull ask if >= +10, widen 2 ticks if p_stressed >= 0.5.
+HMM parameters and rank tables come from live_params.json.
 """
 import math
 import numpy as np

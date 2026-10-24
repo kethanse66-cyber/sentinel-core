@@ -1,17 +1,13 @@
-﻿"""SENTINEL Oct 12 (extra) - Test B: how fast do NIFTY / BANKNIFTY options reprice after the index jumps?
+﻿"""How fast do options reprice after the index jumps?
 
-Event  = the index moves sharply: |2-second index return| in the top JUMP_PCT % of all seconds (per instrument),
-         at least GAP_S seconds after the previous event (so one move is counted once).
-For every option with a live book and a known delta at the jump second, measure:
-  reaction_s   = seconds until the option's mid price first changes (from stale_secs in the features file;
-                 censored at MAX_WAIT_S if it never moves)
-  stale_rs_lot = Rs per lot the quote is behind at the jump second (|stale_lag| x lot size) - what a fast
-                 trader can take from a quote that has not moved yet
-Broken down by moneyness (|delta|), call/put, expiry day vs other days, and time of day.
-A slow-to-reprice bucket is exactly where a market maker gets picked off.
+A jump is a 2-second index return in the top 0.5% of seconds, at least GAP_S after the previous one.
+For every option with a live book and known delta at that second:
+  reaction_s     seconds until its mid first changes (capped at MAX_WAIT_S)
+  stale_rs_lot   how many rupees per lot the quote is behind at the jump
+Split by |delta|, call/put, expiry day and time of day. Slow buckets are where a market maker gets
+picked off.
 
-Input : C:\\quant-data\\sentinel\\toxicity\\<inst>\\date=<day>\\features.parquet  (toxicity_features.py)
-Output: E:\\sentinel\\reports\\reprice_speed.csv and reprice_speed_events.parquet
+Reads the toxicity features. Writes reports/reprice_speed.csv, reprice_speed_events.parquet
 """
 import glob, os
 import numpy as np

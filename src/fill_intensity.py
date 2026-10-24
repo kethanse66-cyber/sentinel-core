@@ -1,29 +1,17 @@
-﻿"""SENTINEL Oct 8 - spread model: fill intensity lambda(delta) = A * exp(-kappa * delta).
+﻿"""Fill intensity: how often does a quote delta rupees from the mid get filled? lambda(delta) = A exp(-kappa delta)
 
-Question: if I rest a quote delta rupees away from the mid, how often per second does it get filled?
+Per option and second, 09:20-15:25:
+  - trades come from increases in volume_traded at last_price; above the previous mid = a buy, below = a sell,
+    at the mid = skipped
+  - live quote (main result): measured against the mid just before each trade, since quotes re-centre
+    every second. P(fill in 1 s | delta) is the share of seconds with a trade reaching delta, lambda = -ln(1 - P)
+  - stale quote (kept for the adverse selection work): quote left at m_t + delta for H seconds
+  - fit ln lambda = ln A - kappa delta by weighted least squares, per moneyness bucket and expiry/normal day,
+    only for delta above the median half-spread
+  - GLFT optimal half-spread at zero inventory from the fitted A, kappa
 
-Method (per option, per second, 09:20-15:25):
-  1. Trades are detected from the cumulative `volume_traded` going up; the trade price is `last_price`.
-     A trade above the previous mid is buyer-initiated (it would lift a resting SELL quote), below is
-     seller-initiated (it would hit a resting BUY quote). Trades exactly at the mid are ambiguous and skipped.
-  2. LIVE quote (the main result): SENTINEL re-centres its quotes every second, so each trade is measured
-     against the mid just before it: reach = trade price - prior mid (buys), prior mid - trade price (sells).
-     A sell quote at mid + delta is filled in a second iff some buy in that second has reach >= delta.
-  3. P(fill in 1 s | delta) = share of option-seconds with reach >= delta.  Rate lambda = -ln(1 - P).
-     Fit only for delta >= the median market half-spread (below it every trade at the touch fills you).
-  3b. STALE quote (secondary, kept for the adverse-selection work): quote left at m_t + delta for H seconds.
-     Far fills here mostly come from the price running through the quote, not from customers paying more.
-  4. Fit ln lambda = ln A - kappa * delta by weighted least squares, per moneyness bucket
-     (ATM / near / wing, by strike distance from the forward) and per day type (expiry day vs normal).
-  5. GLFT optimal half-spread at zero inventory:
-        delta* = (1/gamma) ln(1 + gamma/kappa) + 1/2 sqrt( sigma^2 gamma / (2 A kappa) * (1 + gamma/kappa)^(1 + kappa/gamma) )
-     For small gamma the first term is ~1/kappa, the pure "fill vs earn" trade-off.
-
-Caveat stated in every output: this assumes our quote is first in the queue at its price (optimistic).
-Queue position is Oct 10.
-
-Usage: python fill_intensity.py
-Output: E:\\sentinel\\reports\\fill_intensity.csv, fill_intensity_<inst>.png
+Assumes we are first in the queue at our price, so it is optimistic (the queue model came later).
+Writes reports/fill_intensity.csv, fill_intensity_<inst>.png
 """
 import glob, json, os, sys
 import numpy as np

@@ -1,7 +1,10 @@
-"""SENTINEL live shadow - check on a REAL logged day: replay it through shadow_live.py (live code path, tick by tick)
-and compare with the backtest built from the batch files (features.parquet, iv.parquet, controls.run_ctl).
-Run on the PC before going live:   python shadow_check.py nifty 2026-10-15 [params.json] [report_dir]
-Exit status 0 only if every check is exact; any difference is listed and the exit status is 1.
+"""Check the live code on a real logged day.
+
+Replays the day tick by tick through shadow_live.py and compares it with the backtest built from the batch
+files (features.parquet, iv.parquet, controls.run_ctl). Exits 0 only if everything matches exactly;
+otherwise it lists the differences and exits 1.
+
+    python shadow_check.py nifty 2026-10-15 [params.json] [report_dir]
 """
 import io, json, os, sys, contextlib
 import numpy as np
