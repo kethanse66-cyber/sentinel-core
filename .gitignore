@@ -3,3 +3,11 @@ __pycache__/
 *.pyc
 
 ec2_pipeline/
+
+reports/*.parquet
+reports/shadow_check/**/fills.csv
+reports/shadow_check/**/mids.npz
+reports/shadow_check/**/events.csv
+reports/shadow_check/**/minutes.csv
+__pycache__/
+*.pyc
