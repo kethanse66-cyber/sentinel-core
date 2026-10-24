@@ -1,0 +1,18 @@
+SENTINEL shadow report 2026-10-21  (TEST day - frozen v1, no tuning)
+
+NIFTY  (danger signals known in 100% of live option-seconds; D fills with a signal unknown: 0)
+          fills spread/fill     1 s     5 s    60 s   net marked closed (est) end lots scored 60 s
+  T0     235710       +1.87  -51.00  -51.70  -51.29    -11263408    -11263408        0     235,710
+  D      134811       +7.35  -53.00  -53.59  -52.02     -5861279     -5861413        1     134,811
+  oldest end-of-day mark used: 1 s old
+  D cuts the loss vs T0 by 48% today (historical development reference 40%, not a forecast)
+
+BANKNIFTY  (danger signals known in 100% of live option-seconds; D fills with a signal unknown: 0)
+          fills spread/fill     1 s     5 s    60 s   net marked closed (est) end lots scored 60 s
+  T0     125305       +8.06  -49.49  -49.67  -48.04     -5653802         +nan       17     125,304
+  D       97245      +10.75  -52.39  -52.81  -50.52     -4253429         +nan       25      97,244
+  oldest end-of-day mark used: 12 s old
+  D cuts the loss vs T0 by 25% today (historical development reference 20%, not a forecast)
+
+Rs per lot; spread after member costs; 1/5/60 s = SIGNED markout (mid h s later minus mid before the fill) x side, side +1 = we bought: negative = adverse selection.
+Queue model (proportional), instant pulls - same assumptions as development. One day is not evidence.

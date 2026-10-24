@@ -1,0 +1,3 @@
+inst,days,settings,chosen,pbo,winner_beats_t0_oos,days_better_than_t0,sharpe_improvement,sharpe_luck_threshold,deflated_sharpe_prob,rank_spearman_halves,pbo_4_blocks,t0_is_best
+banknifty,14,20,stale 10 | stress p>=0.5 +2t,0.0,1.0,14,1.6850723490807387,0.26269143898692954,0.9999999964503485,0.9924812030075187,0.0,False
+nifty,15,20,stale 10 | stress p>=0.5 +2t,0.0,1.0,15,1.8676064590325834,0.45279022439868555,0.9999998198270315,0.9984962406015038,0.0,False

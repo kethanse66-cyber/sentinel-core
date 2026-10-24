@@ -1,0 +1,6 @@
+SENTINEL shadow report 2026-10-24  (TEST day - frozen v1, no tuning)
+
+NIFTY: not run - missing clean data / token map / features
+BANKNIFTY: not run - missing clean data / token map / features
+Rs per lot; spread after member costs; 1/5/60 s = SIGNED markout (mid h s later minus mid before the fill) x side, side +1 = we bought: negative = adverse selection.
+Queue model (proportional), instant pulls - same assumptions as development. One day is not evidence.

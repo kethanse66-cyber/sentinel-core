@@ -1,0 +1,33 @@
+inst,period,reason,widen_on,index_jump,losing_fills,loss,loss_share
+banknifty,development,rule said our side was safe,False,False,1515,-661754.0199360014,0.021357812685614274
+banknifty,development,rule said our side was safe,False,True,560,-266803.40034895745,0.008610959475681124
+banknifty,development,rule said our side was safe,True,False,1988,-978250.5790143918,0.0315725964584298
+banknifty,development,rule said our side was safe,True,True,1160,-688428.1805322226,0.022218709194584754
+banknifty,development,rule silent (|stale_lag| < Rs 10),False,False,16157,-6555333.5046168715,0.2115704338250619
+banknifty,development,rule silent (|stale_lag| < Rs 10),False,True,6473,-3065657.311079945,0.09894270776724799
+banknifty,development,rule silent (|stale_lag| < Rs 10),True,False,21411,-10326401.741142992,0.3332799612234506
+banknifty,development,rule silent (|stale_lag| < Rs 10),True,True,13377,-8039063.653806981,0.2594571555490426
+banknifty,development,signal unknown,False,False,717,-399850.116443531,0.012904982262363727
+banknifty,development,signal unknown,False,True,4,-2623.787491358732,8.468155852338771e-05
+banknifty,test,rule said our side was safe,False,True,18,-12693.073939942715,0.0013903478564852904
+banknifty,test,rule said our side was safe,True,False,720,-429218.2180350151,0.047014823377930504
+banknifty,test,rule said our side was safe,True,True,469,-322771.0164396749,0.03535502849552499
+banknifty,test,rule silent (|stale_lag| < Rs 10),False,False,1,-114.61276621179086,1.25542177239639e-05
+banknifty,test,rule silent (|stale_lag| < Rs 10),False,True,177,-121627.82388443088,0.013322618699521423
+banknifty,test,rule silent (|stale_lag| < Rs 10),True,False,8434,-4665010.119922351,0.5109862946835949
+banknifty,test,rule silent (|stale_lag| < Rs 10),True,True,5419,-3577988.3083108794,0.3919183326692188
+nifty,development,rule said our side was safe,False,False,5571,-2140597.420355399,0.054305136797446855
+nifty,development,rule said our side was safe,False,True,1562,-707957.5918961236,0.017960282260046347
+nifty,development,rule said our side was safe,True,False,6040,-2986177.967712192,0.07575679644199913
+nifty,development,rule said our side was safe,True,True,4943,-2685168.7614266397,0.06812044877139704
+nifty,development,rule silent (|stale_lag| < Rs 10),False,False,24302,-7652612.903606209,0.19414028375276884
+nifty,development,rule silent (|stale_lag| < Rs 10),False,True,7699,-3074826.044309021,0.07800572278407708
+nifty,development,rule silent (|stale_lag| < Rs 10),True,False,24913,-10448149.046816146,0.265060659174887
+nifty,development,rule silent (|stale_lag| < Rs 10),True,True,19517,-9661500.38490084,0.24510405136502306
+nifty,development,signal unknown,False,False,206,-60964.54392247001,0.0015466186523545489
+nifty,test,rule said our side was safe,False,False,192,-94617.29974866853,0.007966741455885476
+nifty,test,rule said our side was safe,True,False,2716,-1581706.3702934342,0.13317908822939295
+nifty,test,rule said our side was safe,True,True,1504,-962844.0304352698,0.08107110933408838
+nifty,test,rule silent (|stale_lag| < Rs 10),False,False,817,-370076.1563427572,0.0311602747531599
+nifty,test,rule silent (|stale_lag| < Rs 10),True,False,10141,-5354645.819275081,0.45085918688567245
+nifty,test,rule silent (|stale_lag| < Rs 10),True,True,5974,-3512647.333747056,0.29576359934180063

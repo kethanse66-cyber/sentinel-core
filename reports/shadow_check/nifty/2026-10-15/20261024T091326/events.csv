@@ -1,0 +1,3 @@
+seq,run_id,time,event,value,prev_sha256
+0,check,2026-10-24T09:13:26,SHADOW_START,nifty 2026-10-15 m=36,GENESIS
+1,check,2026-10-24T09:15:49,SHADOW_END,net -3765590,fbe1af3a6a995bede141b31691b2384495cff7a71d527b4abcd460f0ff96525b

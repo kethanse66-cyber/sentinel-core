@@ -325,18 +325,28 @@ def run_offline(sh, day_dir, regime_dir=None):
     import pandas as pd
     cols = ["instrument_token", "recv", "last_price", "volume_traded"] + \
            [f"{s}_{f}_{i}" for s in ("bid", "ask") for f in ("price", "qty") for i in range(1, L + 1)]
-    df = pd.read_parquet(day_dir, columns=cols)
+    def read(path):
+        """Cleaned files (PC) have 'recv'; the EC2 logger's raw files have 'local_received_at' (ISO text, +05:30)."""
+        import glob as _g
+        import pyarrow.parquet as pq
+        files = sorted(_g.glob(os.path.join(path, "*.parquet"))) or [path]
+        names = set(pq.read_schema(files[0]).names)
+        tcol = "recv" if "recv" in names else "local_received_at"
+        d = pd.read_parquet(path, columns=[tcol if c == "recv" else c for c in cols])
+        return d.rename(columns={tcol: "recv"})
+    df = read(day_dir)
     df = df[df["instrument_token"].isin(set(sh.tok) | {sh.spot_tok} | ({sh.hmm_tok} if sh.hmm_tok else set()))]
     if sh.hmm_tok and not (df["instrument_token"] == sh.hmm_tok).any():
         assert regime_dir, f"regime index {sh.hmm_tok} is not in {day_dir}: pass the regime instrument's day folder"
-        rg = pd.read_parquet(regime_dir, columns=cols)
+        rg = read(regime_dir)
         df = pd.concat([df, rg[rg["instrument_token"] == sh.hmm_tok]], ignore_index=True)
     r = df["recv"]
     if pd.api.types.is_numeric_dtype(r):
         mx = r.max(); unit = "ns" if mx > 1e17 else "us" if mx > 1e14 else "ms" if mx > 1e11 else "s"
         r = pd.to_datetime(r, unit=unit, utc=True)
     else:
-        r = pd.to_datetime(r)
+        r = pd.to_datetime(r, utc=True, format="ISO8601") if r.astype(str).str.contains(r"[+-]\d\d:\d\d$").any() \
+            else pd.to_datetime(r)
     if r.dt.tz is not None:
         r = r.dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
     r = r.astype("datetime64[ns]")
